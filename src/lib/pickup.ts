@@ -28,32 +28,55 @@ function formatTime(minutes: number): string {
 
 export const PICKUP_HOURS_TEXT = `${formatTime(PICKUP_RULES.firstSlotMinutes)} to ${formatTime(PICKUP_RULES.lastSlotMinutes)}`;
 
-// "2026-11-26" built from the LOCAL date (toISOString would use UTC and can
-// give the wrong day in India).
-function toDateValue(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+function toIstCalendarParts(date: Date): {
+  year: number;
+  monthIndex: number;
+  day: number;
+} {
+  const shifted = new Date(date.getTime() + IST_OFFSET_MS);
+  return {
+    year: shifted.getUTCFullYear(),
+    monthIndex: shifted.getUTCMonth(),
+    day: shifted.getUTCDate(),
+  };
 }
 
-function slotToDate(dateValue: string, minutes: number): Date {
+function slotEpochMs(dateValue: string, minutes: number): number {
   const [year, month, day] = dateValue.split("-").map(Number);
-  return new Date(year, month - 1, day, Math.floor(minutes / 60), minutes % 60);
+  return (
+    Date.UTC(
+      year,
+      month - 1,
+      day,
+      Math.floor(minutes / 60),
+      minutes % 60,
+    ) - IST_OFFSET_MS
+  );
 }
 
-// The days an employee can pick: today, tomorrow, ...
+// The days a customer can pick in IST: today, tomorrow, ...
 export function getPickupDates(now: Date): PickupOption[] {
   const dayFormat = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
     weekday: "short",
     day: "numeric",
     month: "short",
   });
+  const base = toIstCalendarParts(now);
 
   const options: PickupOption[] = [];
   for (let offset = 0; offset <= PICKUP_RULES.daysAhead; offset++) {
-    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    const noonUtc = new Date(
+      Date.UTC(base.year, base.monthIndex, base.day + offset, 6, 30),
+    );
+    const ist = toIstCalendarParts(noonUtc);
+    const value = `${ist.year}-${pad(ist.monthIndex + 1)}-${pad(ist.day)}`;
     const prefix = offset === 0 ? "Today" : offset === 1 ? "Tomorrow" : "";
-    const text = dayFormat.format(date);
+    const text = dayFormat.format(noonUtc);
     options.push({
-      value: toDateValue(date),
+      value,
       label: prefix ? `${prefix} (${text})` : text,
     });
   }
@@ -71,7 +94,7 @@ export function getPickupSlots(dateValue: string, now: Date): PickupOption[] {
     minutes += PICKUP_RULES.slotLengthMinutes
   ) {
     // Keep a slot only if it is far enough in the future.
-    if (slotToDate(dateValue, minutes).getTime() >= earliest) {
+    if (slotEpochMs(dateValue, minutes) >= earliest) {
       slots.push({
         value: `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`,
         label: formatTime(minutes),

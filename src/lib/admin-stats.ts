@@ -8,9 +8,10 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-/** Current local date in YYYY-MM-DD format. */
+/** Current business date (IST) in YYYY-MM-DD format. */
 export function getLocalTodayDate(now = new Date()): string {
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const ist = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+  return `${ist.getUTCFullYear()}-${pad(ist.getUTCMonth() + 1)}-${pad(ist.getUTCDate())}`;
 }
 
 export function getDashboardStats(
