@@ -6,7 +6,7 @@ import { AdminOrdersProvider } from "@/components/AdminOrdersProvider";
 import AdminShell from "@/components/AdminShell";
 
 export const metadata: Metadata = {
-  title: "Admin | Smart Canteen",
+  title: "Admin | Arsh Foods",
   // Ask search engines not to list the admin area.
   robots: { index: false, follow: false },
 };

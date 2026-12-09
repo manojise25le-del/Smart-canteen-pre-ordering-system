@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import AdminCategoriesView from "@/components/AdminCategoriesView";
 
 export const metadata: Metadata = {
-  title: "Categories | Smart Canteen Admin",
+  title: "Categories | Arsh Foods Admin",
 };
 
 export default function AdminCategoriesPage() {

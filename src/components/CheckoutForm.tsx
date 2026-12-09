@@ -336,7 +336,7 @@ export default function CheckoutForm() {
                 type="tel"
                 autoComplete="tel"
                 placeholder="98765 43210"
-                hint="The canteen may call this number about your order."
+                hint="Arsh Foods may call this number about your order."
                 value={effectiveValues.phone}
                 onChange={(value) => setField("phone", value)}
                 error={errors.phone}
@@ -402,7 +402,7 @@ export default function CheckoutForm() {
               </span>
             </h2>
             <label htmlFor="notes" className="sr-only">
-              Notes for the canteen
+              Notes for the kitchen
             </label>
             <textarea
               id="notes"
@@ -526,7 +526,7 @@ export default function CheckoutForm() {
                     id="upi-modal-title"
                     className="text-lg font-bold text-gray-900"
                   >
-                    Smart Canteen UPI Checkout
+                    Arsh Foods UPI Checkout
                   </h2>
                   <p className="text-xs text-gray-500">
                     Order #{pendingUpiOrder.orderNumber}

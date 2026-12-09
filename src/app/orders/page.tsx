@@ -6,7 +6,7 @@ import { getOrdersForViewer } from "@/lib/server/store";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "My Orders | Smart Canteen",
+  title: "My Orders | Arsh Foods",
   description: "Track your active orders and see your past orders.",
 };
 

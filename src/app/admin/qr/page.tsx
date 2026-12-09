@@ -5,7 +5,7 @@ import { getPublicMenu } from "@/lib/server/store";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Menu QR Codes | Canteen Admin",
+  title: "Menu QR Codes | Arsh Foods Admin",
   description:
     "Create and download table QR standees that open the menu directly for customers.",
 };

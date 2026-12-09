@@ -905,6 +905,7 @@ const LEGACY_EMAIL_ALIASES: Record<string, string> = {
   "aarav@company.com": "aarav@example.com",
   "rohan@company.com": "rohan@example.com",
   "admin@company.com": "admin@canteen.com",
+  "admin@arshfoods.com": "admin@canteen.com",
 };
 
 const DEMO_CUSTOMER_IDS = new Set(["user-aarav", "user-rohan"]);

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import CartView from "@/components/CartView";
 
 export const metadata: Metadata = {
-  title: "Your Cart | Smart Canteen",
+  title: "Your Cart | Arsh Foods",
   description: "Review the food in your cart before checkout.",
 };
 

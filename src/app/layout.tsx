@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Smart Canteen",
+  title: "Arsh Foods",
   description: "Pre-order freshly prepared meals, choose your pickup time, and skip the queue.",
 };
 

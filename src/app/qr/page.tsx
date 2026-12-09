@@ -5,9 +5,9 @@ import { getPublicMenu } from "@/lib/server/store";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Scan & Order QR | Smart Canteen",
+  title: "Scan & Order QR | Arsh Foods",
   description:
-    "Generate and print scannable QR codes that open the Smart Canteen menu for direct table and counter ordering.",
+    "Generate and print scannable QR codes that open the Arsh Foods menu for direct table and counter ordering.",
 };
 
 export default async function PublicQrPage() {

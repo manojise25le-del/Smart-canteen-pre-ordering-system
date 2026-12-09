@@ -160,7 +160,7 @@ export default async function HomePage() {
       {/* FEATURES */}
       <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
         <h2 className="text-center text-3xl font-bold text-gray-900">
-          Why Smart Canteen?
+          Why Arsh Foods?
         </h2>
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {features.map(({ icon: Icon, title, text }) => (

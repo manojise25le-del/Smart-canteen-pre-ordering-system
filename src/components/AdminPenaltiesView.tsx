@@ -28,7 +28,7 @@ const statusStyles: Record<PenaltyStatus, string> = {
 const resolutionLabels: Record<PenaltyResolution, string> = {
   COUNTER: "Paid at counter",
   UPI: "Paid by UPI",
-  WAIVED: "Waived by the canteen",
+  WAIVED: "Waived by Arsh Foods",
 };
 
 function plural(count: number, one: string, many: string): string {

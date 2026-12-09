@@ -11,7 +11,7 @@ import type { Order } from "@/types/order";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Order confirmation | Smart Canteen",
+  title: "Order confirmation | Arsh Foods",
 };
 
 type ConfirmationProps = {

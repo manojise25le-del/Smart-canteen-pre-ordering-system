@@ -13,7 +13,7 @@ export default function Footer() {
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-orange-500 text-white">
               <UtensilsCrossed size={20} aria-hidden="true" />
             </span>
-            Smart Canteen
+            Arsh Foods
           </div>
           <p className="mt-3 max-w-xs text-sm text-gray-600">
             Pre-order freshly prepared meals, choose your pickup time, and skip
@@ -56,14 +56,14 @@ export default function Footer() {
             Need help?
           </h2>
           <p className="mt-3 text-sm text-gray-600">
-            Please speak to the canteen counter for any order or payment
+            Please speak to the Arsh Foods counter for any order or payment
             questions.
           </p>
         </div>
       </div>
 
       <div className="border-t border-orange-100 py-4 text-center text-sm text-gray-500">
-        © {year} Smart Canteen. All rights reserved.
+        © {year} Arsh Foods. All rights reserved.
       </div>
     </footer>
   );

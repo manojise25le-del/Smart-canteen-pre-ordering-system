@@ -4,9 +4,9 @@ import AuthShowcase from "@/components/AuthShowcase";
 import RegisterForm from "@/components/RegisterForm";
 
 export const metadata: Metadata = {
-  title: "Create Account | Smart Canteen",
+  title: "Create Account | Arsh Foods",
   description:
-    "Create your Smart Canteen account for one-tap checkout, scheduled pickup passes, and order history.",
+    "Create your Arsh Foods account for one-tap checkout, scheduled pickup passes, and order history.",
 };
 
 export default function RegisterPage() {

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import CheckoutForm from "@/components/CheckoutForm";
 
 export const metadata: Metadata = {
-  title: "Checkout | Smart Canteen",
+  title: "Checkout | Arsh Foods",
   description: "Choose your pickup time and pay for your order.",
 };
 

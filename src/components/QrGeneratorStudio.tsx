@@ -89,7 +89,7 @@ export default function QrGeneratorStudio({
       });
       const link = document.createElement("a");
       link.href = pngDataUrl;
-      link.download = `smart-canteen-qr-${fileSuffix.toLowerCase()}.png`;
+      link.download = `arsh-foods-qr-${fileSuffix.toLowerCase()}.png`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -270,7 +270,7 @@ export default function QrGeneratorStudio({
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500 text-white">
                   <UtensilsCrossed size={15} aria-hidden="true" />
                 </span>
-                Smart Canteen
+                Arsh Foods
               </div>
               <h3 className="mt-2.5 text-lg font-bold tracking-tight">
                 {headline.trim() || "Scan to Order Fresh Food"}

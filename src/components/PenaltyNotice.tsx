@@ -116,7 +116,7 @@ export default function PenaltyNotice({ penalty }: { penalty: PenaltyCheck }) {
                   <div className="mt-3">
                     <UpiPaymentPanel
                       amount={total}
-                      note="Smart-Canteen-Penalty"
+                      note="Arsh-Foods-Penalty"
                       showUtrInput={false}
                       qrSize={136}
                     />
@@ -156,9 +156,9 @@ export default function PenaltyNotice({ penalty }: { penalty: PenaltyCheck }) {
                       <span className="font-semibold">
                         Waiting for counter verification.
                       </span>{" "}
-                      Pay {formatPrice(total)} at the canteen counter. Staff can
-                      mark it paid in Canteen Admin &rarr; Penalties, then click
-                      Check again below.
+                      Pay {formatPrice(total)} at the Arsh Foods counter. Staff
+                      can mark it paid in Arsh Foods Admin &rarr; Penalties,
+                      then click Check again below.
                     </span>
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-4">

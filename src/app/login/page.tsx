@@ -4,9 +4,9 @@ import AuthShowcase from "@/components/AuthShowcase";
 import LoginForm from "@/components/LoginForm";
 
 export const metadata: Metadata = {
-  title: "Sign In | Smart Canteen",
+  title: "Sign In | Arsh Foods",
   description:
-    "Sign in to Smart Canteen to pre-order meals, reserve pickup slots, and track live orders.",
+    "Sign in to Arsh Foods to pre-order meals, reserve pickup slots, and track live orders.",
 };
 
 export default function LoginPage() {

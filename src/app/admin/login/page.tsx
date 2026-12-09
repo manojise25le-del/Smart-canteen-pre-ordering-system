@@ -4,9 +4,9 @@ import AuthShowcase from "@/components/AuthShowcase";
 import LoginForm from "@/components/LoginForm";
 
 export const metadata: Metadata = {
-  title: "Staff & Admin Sign In | Smart Canteen",
+  title: "Staff & Admin Sign In | Arsh Foods",
   description:
-    "Sign in with a canteen staff account to manage kitchen queue, payments, penalties, and daily menu.",
+    "Sign in with an Arsh Foods staff account to manage kitchen queue, payments, penalties, and daily menu.",
 };
 
 export default function AdminLoginPage() {

@@ -85,7 +85,7 @@ export function usePenaltyCheck() {
       } else {
         setMessage({
           tone: "info",
-          text: "The canteen has not verified your counter payment yet. Please try again after paying at the counter.",
+          text: "Arsh Foods has not verified your counter payment yet. Please try again after paying at the counter.",
         });
       }
     } finally {

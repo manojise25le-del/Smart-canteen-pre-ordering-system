@@ -78,7 +78,7 @@ export default function AuthShowcase({
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500 text-white shadow-sm">
                 <UtensilsCrossed size={19} aria-hidden="true" />
               </span>
-              Smart Canteen
+              Arsh Foods
             </Link>
 
             <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-orange-200 backdrop-blur-xs">

@@ -8,13 +8,13 @@ export async function requireAdmin(): Promise<
 > {
   const session = await readSessionFromCookies();
   if (!session) {
-    return { ok: false, response: jsonError("Please sign in as canteen staff", 401) };
+    return { ok: false, response: jsonError("Please sign in as Arsh Foods staff", 401) };
   }
   const user = await findPublicUserById(session.uid);
   if (!user || user.role !== "ADMIN") {
     return {
       ok: false,
-      response: jsonError("Canteen staff access required", 403),
+      response: jsonError("Arsh Foods staff access required", 403),
     };
   }
   return { ok: true, user };

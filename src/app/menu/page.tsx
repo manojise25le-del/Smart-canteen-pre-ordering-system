@@ -6,7 +6,7 @@ import { normalizeTableCode } from "@/lib/table-qr";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Menu | Smart Canteen",
+  title: "Menu | Arsh Foods",
   description: "Browse today's freshly prepared menu and pre-order your meal.",
 };
 

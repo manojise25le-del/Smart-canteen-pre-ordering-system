@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import AdminPenaltiesView from "@/components/AdminPenaltiesView";
 
 export const metadata: Metadata = {
-  title: "Penalties | Smart Canteen Admin",
+  title: "Penalties | Arsh Foods Admin",
 };
 
 export default function AdminPenaltiesPage() {

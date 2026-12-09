@@ -1,4 +1,4 @@
-# Smart Canteen — Public Pre-Ordering & QR Menu System
+# Arsh Foods — Public Pre-Ordering & QR Menu System
 
 A full-stack food pre-ordering platform built with **Next.js 16 (App Router, TypeScript, Tailwind CSS v4)** and a **relational SQLite database (`node:sqlite`, Node 24+)** for instant zero-config setup.
 
@@ -26,4 +26,4 @@ Open `http://localhost:3000`.
 ## Demo Credentials
 - **Customer:** `aarav@example.com` / `Customer@123` (or `Student@123`)
 - **Customer (Unpaid Penalty Flow):** `rohan@example.com` / `Customer@123`
-- **Canteen Admin / Staff:** `admin@canteen.com` / `Admin@123`
+- **Arsh Foods Admin / Staff:** `admin@canteen.com` / `Admin@123`

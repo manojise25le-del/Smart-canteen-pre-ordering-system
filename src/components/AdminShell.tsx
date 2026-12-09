@@ -55,7 +55,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   if (!isReady || !user || user.role !== "ADMIN") {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 text-sm text-gray-600">
-        Verifying canteen staff access...
+        Verifying Arsh Foods staff access...
       </div>
     );
   }
@@ -78,7 +78,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-orange-500 text-white">
               <UtensilsCrossed size={20} aria-hidden="true" />
             </span>
-            Canteen Admin
+            Arsh Foods Admin
           </div>
           <p className="hidden text-xs text-gray-500 lg:mt-2 lg:block">
             Signed in as {user.fullName}

@@ -62,7 +62,7 @@ export default function Navbar() {
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500 text-white shadow-xs">
             <UtensilsCrossed size={20} aria-hidden="true" />
           </span>
-          Smart Canteen
+          Arsh Foods
         </Link>
 
         <ul className="hidden items-center gap-2 md:flex">

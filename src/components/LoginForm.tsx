@@ -198,7 +198,7 @@ export default function LoginForm({
             ? "Signing in..."
             : portal === "admin"
               ? "Sign in to Staff Portal"
-              : "Sign in to Smart Canteen"}
+              : "Sign in to Arsh Foods"}
         </button>
       </form>
 

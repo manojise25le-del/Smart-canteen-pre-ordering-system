@@ -19,11 +19,11 @@ export async function generateMetadata({
   const food = await getPublicFoodById(id);
 
   if (!food) {
-    return { title: "Food not found | Smart Canteen" };
+    return { title: "Food not found | Arsh Foods" };
   }
 
   return {
-    title: `${food.name} | Smart Canteen`,
+    title: `${food.name} | Arsh Foods`,
     description: food.description,
   };
 }

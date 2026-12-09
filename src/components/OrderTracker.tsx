@@ -3,9 +3,9 @@ import type { OrderStatus } from "@/types/order";
 
 const steps: { status: OrderStatus; title: string; text: string }[] = [
   { status: "PLACED", title: "Order placed", text: "We have received your order." },
-  { status: "CONFIRMED", title: "Order confirmed", text: "Payment received and the canteen has accepted your order." },
+  { status: "CONFIRMED", title: "Order confirmed", text: "Payment received and Arsh Foods has accepted your order." },
   { status: "PREPARING", title: "Preparing", text: "Your food is being prepared." },
-  { status: "READY", title: "Ready for pickup", text: "Collect your order at the canteen counter." },
+  { status: "READY", title: "Ready for pickup", text: "Collect your order at the Arsh Foods counter." },
   { status: "COMPLETED", title: "Completed", text: "Order collected. Enjoy your meal!" },
 ];
 

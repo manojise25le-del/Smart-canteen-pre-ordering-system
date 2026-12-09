@@ -21,8 +21,8 @@ export async function generateMetadata({
 
   return {
     title: order
-      ? `Order #${order.orderNumber} | Smart Canteen`
-      : "Order not found | Smart Canteen",
+      ? `Order #${order.orderNumber} | Arsh Foods`
+      : "Order not found | Arsh Foods",
   };
 }
 
