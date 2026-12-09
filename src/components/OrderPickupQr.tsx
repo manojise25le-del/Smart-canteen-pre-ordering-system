@@ -6,9 +6,11 @@ import QrCodeDisplay from "@/components/QrCodeDisplay";
 export default function OrderPickupQr({
   orderId,
   orderNumber,
+  passToken,
 }: {
   orderId: string;
   orderNumber: string;
+  passToken?: string;
 }) {
   const [origin, setOrigin] = useState("");
 
@@ -19,9 +21,10 @@ export default function OrderPickupQr({
     return () => clearTimeout(timer);
   }, []);
 
-  const targetUrl = origin
-    ? `${origin}/orders/${orderId}`
-    : `PICKUP-${orderNumber}`;
+  const path = passToken
+    ? `/orders/${orderId}?p=${encodeURIComponent(passToken)}`
+    : `/orders/${orderId}`;
+  const targetUrl = origin ? `${origin}${path}` : `PICKUP-${orderNumber}`;
 
   return (
     <div className="flex flex-col items-center rounded-xl border border-orange-200 bg-white p-2 text-gray-800 shadow-xs">

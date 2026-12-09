@@ -7,6 +7,7 @@ import { getFoodById as getDefaultFoodById } from "@/lib/mock-data";
 import { getOrderTotal } from "@/lib/mock-orders";
 import { getBlockReason } from "@/lib/order-transitions";
 import { hashPassword, verifyPassword } from "@/lib/server/auth";
+import { signOrderPassToken } from "@/lib/server/order-token";
 import { openSqliteDatabase } from "@/lib/server/sqlite";
 import type { SqliteDatabase } from "@/lib/server/sqlite";
 import {
@@ -1058,6 +1059,13 @@ export async function getPublicFoodById(id: string): Promise<FoodItem | null> {
 // ORDERS & PENALTIES (USER / GUEST)
 // ============================================================================
 
+function withPassToken(order: Order): Order {
+  return {
+    ...order,
+    passToken: signOrderPassToken(order),
+  };
+}
+
 export async function getOrdersForViewer(
   userId: string | null,
   guestOrderIds: string[],
@@ -1065,16 +1073,83 @@ export async function getOrdersForViewer(
   const db = getDb();
   const guestSet = new Set(guestOrderIds);
   const all = loadOrdersWithItems(db);
-  return all.filter((order) => {
-    if (userId && order.userId === userId) return true;
-    return guestSet.has(order.id);
-  });
+  return all
+    .filter((order) => {
+      if (userId && order.userId === userId) return true;
+      return guestSet.has(order.id);
+    })
+    .map(withPassToken);
 }
 
 export async function getOrderById(id: string): Promise<Order | null> {
   const db = getDb();
   const list = loadOrdersWithItems(db, "WHERE id = ?", [id]);
-  return list[0] ?? null;
+  return list[0] ? withPassToken(list[0]) : null;
+}
+
+export async function ensureOrderPersisted(fallback: Order): Promise<Order> {
+  const existing = await getOrderById(fallback.id);
+  if (existing) return existing;
+
+  const db = getDb();
+  return runInTransaction(db, () => {
+    const again = loadOrdersWithItems(db, "WHERE id = ?", [fallback.id])[0];
+    if (again) return withPassToken(again);
+
+    const validUserId =
+      fallback.userId &&
+      db.prepare("SELECT id FROM users WHERE id = ?").get(fallback.userId)
+        ? fallback.userId
+        : null;
+
+    db.prepare(
+      `INSERT OR IGNORE INTO orders (
+        id, order_number, user_id, customer_name, customer_phone, customer_employee_id,
+        pickup_date, pickup_time, notes, order_status, payment_status, payment_method,
+        payment_reference_id, placed_at, paid_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      fallback.id,
+      fallback.orderNumber,
+      validUserId,
+      fallback.customerName ?? null,
+      fallback.customerPhone ?? null,
+      fallback.customerEmployeeId ?? null,
+      fallback.pickupDate,
+      fallback.pickupTime,
+      fallback.notes ?? "",
+      fallback.orderStatus,
+      fallback.paymentStatus,
+      fallback.paymentMethod,
+      fallback.paymentReferenceId ?? null,
+      fallback.placedAt,
+      fallback.paidAt ?? null,
+    );
+
+    const insertItem = db.prepare(
+      `INSERT OR IGNORE INTO order_items (id, order_id, food_id, name, unit_price, quantity, image_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    for (const item of fallback.items) {
+      const validFoodId = db
+        .prepare("SELECT id FROM foods WHERE id = ?")
+        .get(item.foodId)
+        ? item.foodId
+        : "food-001";
+      insertItem.run(
+        item.id,
+        fallback.id,
+        validFoodId,
+        item.name,
+        item.unitPrice,
+        item.quantity,
+        item.imageUrl ?? null,
+      );
+    }
+
+    const inserted = loadOrdersWithItems(db, "WHERE id = ?", [fallback.id])[0];
+    return withPassToken(inserted ?? fallback);
+  });
 }
 
 export async function getUnpaidPenaltiesForUser(
@@ -1152,7 +1227,10 @@ export async function createOrder(input: {
       .map((r) => Number(String(r.order_number).replace(/\D/g, "")) || 0);
     const highestNum = Math.max(100, ...existingNums);
     const nextNum = highestNum + 1;
-    const orderId = `order-${nextNum}`;
+    const serverlessSuffix = process.env.VERCEL
+      ? `-${Math.random().toString(36).slice(2, 5)}`
+      : "";
+    const orderId = `order-${nextNum}${serverlessSuffix}`;
     const orderNumber = `A${nextNum}`;
     const isCounter = input.checkout.paymentMethod === "COUNTER";
     const placedAt = formatLocalDateTime(now);
@@ -1224,23 +1302,27 @@ export async function createOrder(input: {
       );
     }
 
-    return { ok: true as const, order };
+    return { ok: true as const, order: withPassToken(order) };
   });
 }
 
 export async function confirmUpiPayment(
   orderId: string,
+  fallbackOrder?: Order | null,
 ): Promise<
   { ok: true; order: Order } | { ok: false; status: number; message: string }
 > {
   const db = getDb();
-  const order = await getOrderById(orderId);
+  let order = await getOrderById(orderId);
+  if (!order && fallbackOrder && fallbackOrder.id === orderId) {
+    order = await ensureOrderPersisted(fallbackOrder);
+  }
   if (!order) return { ok: false, status: 404, message: "Order not found" };
   if (order.paymentMethod !== "UPI") {
     return { ok: false, status: 400, message: "Order does not use UPI" };
   }
   if (order.paymentStatus === "SUCCESS") {
-    return { ok: true, order };
+    return { ok: true, order: withPassToken(order) };
   }
 
   const nowText = formatLocalDateTime(new Date());
@@ -1255,16 +1337,20 @@ export async function confirmUpiPayment(
   ).run(nextStatus, nowText, refId, orderId);
 
   const updated = await getOrderById(orderId);
-  return { ok: true, order: updated! };
+  return { ok: true, order: withPassToken(updated!) };
 }
 
 export async function failUpiPayment(
   orderId: string,
+  fallbackOrder?: Order | null,
 ): Promise<
   { ok: true; order: Order } | { ok: false; status: number; message: string }
 > {
   const db = getDb();
-  const order = await getOrderById(orderId);
+  let order = await getOrderById(orderId);
+  if (!order && fallbackOrder && fallbackOrder.id === orderId) {
+    order = await ensureOrderPersisted(fallbackOrder);
+  }
   if (!order) return { ok: false, status: 404, message: "Order not found" };
 
   db.prepare(
@@ -1272,22 +1358,32 @@ export async function failUpiPayment(
   ).run(orderId);
 
   const updated = await getOrderById(orderId);
-  return { ok: true, order: updated! };
+  return { ok: true, order: withPassToken(updated!) };
 }
 
 export async function cancelOrderByCustomer(
   orderId: string,
   userId: string | null,
   guestOrderIds: string[],
+  fallbackOrder?: Order | null,
 ): Promise<
   { ok: true; order: Order } | { ok: false; status: number; message: string }
 > {
   const db = getDb();
-  const order = await getOrderById(orderId);
+  let order = await getOrderById(orderId);
+  const recoveredByToken = Boolean(
+    !order && fallbackOrder && fallbackOrder.id === orderId,
+  );
+  if (recoveredByToken && fallbackOrder) {
+    order = await ensureOrderPersisted(fallbackOrder);
+  }
   if (!order) return { ok: false, status: 404, message: "Order not found" };
 
   const ownsOrder =
-    (userId && order.userId === userId) || guestOrderIds.includes(order.id);
+    recoveredByToken ||
+    (userId && order.userId === userId) ||
+    guestOrderIds.includes(order.id) ||
+    Boolean(fallbackOrder && fallbackOrder.id === order.id);
   if (!ownsOrder) {
     return {
       ok: false,
@@ -1312,7 +1408,7 @@ export async function cancelOrderByCustomer(
   ).run(nextPaymentStatus, orderId);
 
   const updated = await getOrderById(orderId);
-  return { ok: true, order: updated! };
+  return { ok: true, order: withPassToken(updated!) };
 }
 
 export async function payUserPenaltiesByUpi(

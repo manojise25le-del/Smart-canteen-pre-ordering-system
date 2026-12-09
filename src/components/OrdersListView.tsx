@@ -6,6 +6,10 @@ import { ClipboardList, RefreshCw } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import OrderCard from "@/components/OrderCard";
 import { isActiveOrder } from "@/lib/mock-orders";
+import {
+  mergeOrdersWithSnapshots,
+  readClientOrderSnapshots,
+} from "@/lib/client-orders";
 import type { Order } from "@/types/order";
 
 export default function OrdersListView({
@@ -14,6 +18,7 @@ export default function OrdersListView({
   initialOrders: Order[];
 }) {
   const { user, login } = useAuth();
+  const currentUserId = user?.id ?? null;
   const [orders, setOrders] = useState<Order[]>(initialOrders);
   const [signingIn, setSigningIn] = useState(false);
 
@@ -23,12 +28,18 @@ export default function OrdersListView({
       if (!res.ok) return;
       const data = (await res.json()) as { orders?: Order[] };
       if (Array.isArray(data.orders)) {
-        setOrders(data.orders);
+        setOrders(
+          mergeOrdersWithSnapshots(
+            data.orders,
+            readClientOrderSnapshots(),
+            currentUserId,
+          ),
+        );
       }
     } catch {
       // Keep current list if network unavailable
     }
-  }, []);
+  }, [currentUserId]);
 
   useEffect(() => {
     let active = true;
@@ -38,7 +49,13 @@ export default function OrdersListView({
         if (!res.ok || !active) return;
         const data = (await res.json()) as { orders?: Order[] };
         if (active && Array.isArray(data.orders)) {
-          setOrders(data.orders);
+          setOrders(
+            mergeOrdersWithSnapshots(
+              data.orders,
+              readClientOrderSnapshots(),
+              currentUserId,
+            ),
+          );
         }
       } catch {
         // Keep current list if network unavailable
@@ -48,7 +65,7 @@ export default function OrdersListView({
     return () => {
       active = false;
     };
-  }, [user?.id]);
+  }, [currentUserId]);
 
   useEffect(() => {
     const timer = setInterval(() => {

@@ -40,7 +40,9 @@ export function buildMenuOrderUrl(
     includeQrSource?: boolean;
   },
 ): string {
-  const cleanOrigin = baseOrigin.trim().replace(/\/+$/, "");
+  const trimmed = baseOrigin.trim().replace(/\/+$/, "");
+  const cleanOrigin =
+    trimmed && !/^https?:\/\//i.test(trimmed) ? `https://${trimmed}` : trimmed;
   const path = buildMenuOrderPath(options);
   return cleanOrigin ? `${cleanOrigin}${path}` : path;
 }

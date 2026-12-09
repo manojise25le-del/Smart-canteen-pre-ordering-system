@@ -30,6 +30,7 @@ import {
 } from "@/lib/pickup";
 import type { PickupOption } from "@/lib/pickup";
 import { readScannedTableCode } from "@/lib/table-qr";
+import { saveClientOrderSnapshot } from "@/lib/client-orders";
 import { usePenaltyCheck } from "@/lib/use-penalty-check";
 import { NOTES_MAX_LENGTH, validateCheckout } from "@/lib/validations/checkout";
 import type {
@@ -159,11 +160,16 @@ export default function CheckoutForm() {
       }
 
       if (effectiveValues.paymentMethod === "COUNTER") {
+        saveClientOrderSnapshot(data.order);
         clearCart();
-        router.push(`/order-confirmation/${data.order.id}`);
+        const suffix = data.order.passToken
+          ? `?p=${encodeURIComponent(data.order.passToken)}`
+          : "";
+        router.push(`/order-confirmation/${data.order.id}${suffix}`);
         return;
       }
 
+      saveClientOrderSnapshot(data.order);
       setPendingUpiOrder(data.order);
     } catch {
       setServerError("Network error while placing order. Please try again.");
@@ -179,7 +185,11 @@ export default function CheckoutForm() {
       const res = await fetch("/api/payments/confirm", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: pendingUpiOrder.id, outcome }),
+        body: JSON.stringify({
+          orderId: pendingUpiOrder.id,
+          outcome,
+          passToken: pendingUpiOrder.passToken,
+        }),
       });
       const data = (await res.json()) as { order?: Order; error?: string };
       if (!res.ok || !data.order) {
@@ -188,12 +198,16 @@ export default function CheckoutForm() {
         return;
       }
 
+      saveClientOrderSnapshot(data.order);
       if (outcome === "success") {
         clearCart();
       }
       const orderId = data.order.id;
+      const suffix = data.order.passToken
+        ? `?p=${encodeURIComponent(data.order.passToken)}`
+        : "";
       setPendingUpiOrder(null);
-      router.push(`/order-confirmation/${orderId}`);
+      router.push(`/order-confirmation/${orderId}${suffix}`);
     } catch {
       setServerError("Network error while confirming UPI payment.");
       setPendingUpiOrder(null);

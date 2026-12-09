@@ -73,4 +73,5 @@ export interface Order {
   paymentReferenceId?: string;
   placedAt: string; // "YYYY-MM-DDTHH:MM"
   paidAt?: string;
+  passToken?: string;
 }

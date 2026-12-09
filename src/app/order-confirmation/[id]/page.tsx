@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { Check, Clock, Info, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import OrderDetailsCard from "@/components/OrderDetailsCard";
-import { getOrderById } from "@/lib/server/store";
+import { verifyOrderPassToken } from "@/lib/server/order-token";
+import { ensureOrderPersisted, getOrderById } from "@/lib/server/store";
 import type { Order } from "@/types/order";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,7 @@ export const metadata: Metadata = {
 
 type ConfirmationProps = {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ p?: string }>;
 };
 
 interface Banner {
@@ -69,9 +71,18 @@ function getBanner(order: Order): Banner {
 
 export default async function OrderConfirmationPage({
   params,
+  searchParams,
 }: ConfirmationProps) {
   const { id } = await params;
-  const order = await getOrderById(id);
+  const { p } = await searchParams;
+
+  let order = await getOrderById(id);
+  if (!order && p) {
+    const verified = verifyOrderPassToken(p, id);
+    if (verified) {
+      order = await ensureOrderPersisted(verified);
+    }
+  }
 
   if (!order) {
     notFound();
@@ -79,6 +90,9 @@ export default async function OrderConfirmationPage({
 
   const banner = getBanner(order);
   const BannerIcon = banner.Icon;
+  const trackHref = order.passToken
+    ? `/orders/${order.id}?p=${encodeURIComponent(order.passToken)}`
+    : `/orders/${order.id}`;
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
@@ -110,7 +124,7 @@ export default async function OrderConfirmationPage({
 
       <div className="mt-6 flex flex-wrap justify-center gap-3">
         <Link
-          href={`/orders/${order.id}`}
+          href={trackHref}
           className="rounded-lg bg-orange-500 px-6 py-3 font-semibold text-white transition-colors hover:bg-orange-600"
         >
           Track order

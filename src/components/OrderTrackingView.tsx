@@ -6,6 +6,7 @@ import { ArrowLeft, RefreshCw, XCircle } from "lucide-react";
 import OrderDetailsCard from "@/components/OrderDetailsCard";
 import OrderTracker from "@/components/OrderTracker";
 import { formatPlacedAt } from "@/lib/order-format";
+import { saveClientOrderSnapshot } from "@/lib/client-orders";
 import type { Order } from "@/types/order";
 
 export default function OrderTrackingView({
@@ -17,16 +18,25 @@ export default function OrderTrackingView({
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
+  useEffect(() => {
+    saveClientOrderSnapshot(order);
+  }, [order]);
+
   const refreshOrder = useCallback(async () => {
     try {
-      const res = await fetch(`/api/orders/${order.id}`, { cache: "no-store" });
+      const suffix = order.passToken
+        ? `?p=${encodeURIComponent(order.passToken)}`
+        : "";
+      const res = await fetch(`/api/orders/${order.id}${suffix}`, {
+        cache: "no-store",
+      });
       if (!res.ok) return;
       const data = (await res.json()) as { order?: Order };
       if (data.order) setOrder(data.order);
     } catch {
       // ignore offline polling hiccups
     }
-  }, [order.id]);
+  }, [order.id, order.passToken]);
 
   useEffect(() => {
     const isTerminal =
@@ -65,7 +75,10 @@ export default function OrderTrackingView({
       const res = await fetch(`/api/orders/${order.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "cancel" }),
+        body: JSON.stringify({
+          action: "cancel",
+          passToken: order.passToken,
+        }),
       });
       const data = (await res.json()) as { order?: Order; error?: string };
       if (!res.ok || !data.order) {

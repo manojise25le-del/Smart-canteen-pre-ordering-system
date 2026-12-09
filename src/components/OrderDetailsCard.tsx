@@ -63,6 +63,7 @@ export default function OrderDetailsCard({ order }: { order: Order }) {
           <OrderPickupQr
             orderId={order.id}
             orderNumber={order.orderNumber}
+            passToken={order.passToken}
           />
         </div>
       )}

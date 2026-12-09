@@ -1,14 +1,29 @@
 import { NextResponse } from "next/server";
 import { jsonError } from "@/lib/api";
 import { readGuestOrderIds, readSessionFromCookies } from "@/lib/server/auth";
-import { cancelOrderByCustomer, getOrderById } from "@/lib/server/store";
+import { verifyOrderPassToken } from "@/lib/server/order-token";
+import {
+  cancelOrderByCustomer,
+  ensureOrderPersisted,
+  getOrderById,
+} from "@/lib/server/store";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   const { id } = await context.params;
-  const order = await getOrderById(id);
+  let order = await getOrderById(id);
+
+  if (!order) {
+    const { searchParams } = new URL(request.url);
+    const token = searchParams.get("p");
+    const fallback = verifyOrderPassToken(token, id);
+    if (fallback) {
+      order = await ensureOrderPersisted(fallback);
+    }
+  }
+
   if (!order) {
     return jsonError("Order not found", 404);
   }
@@ -33,11 +48,16 @@ export async function PATCH(
   const { id } = await context.params;
   const session = await readSessionFromCookies();
   const guestOrderIds = await readGuestOrderIds();
+  const fallback =
+    typeof body.passToken === "string"
+      ? verifyOrderPassToken(body.passToken, id)
+      : null;
 
   const result = await cancelOrderByCustomer(
     id,
     session?.uid ?? null,
     guestOrderIds,
+    fallback,
   );
   if (!result.ok) {
     return jsonError(result.message, result.status);

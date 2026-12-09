@@ -83,7 +83,11 @@ export default function OrderCard({ order }: { order: Order }) {
         </p>
 
         <Link
-          href={`/orders/${order.id}`}
+          href={
+            order.passToken
+              ? `/orders/${order.id}?p=${encodeURIComponent(order.passToken)}`
+              : `/orders/${order.id}`
+          }
           aria-label={`${isActive ? "Track" : "View details of"} order ${order.orderNumber}`}
           className="inline-flex items-center gap-1 font-semibold text-orange-600 hover:text-orange-700"
         >
