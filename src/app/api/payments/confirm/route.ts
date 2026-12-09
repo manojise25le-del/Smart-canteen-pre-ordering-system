@@ -14,6 +14,8 @@ export async function POST(request: Request) {
   const orderId = typeof body.orderId === "string" ? body.orderId : "";
   const outcome = body.outcome === "fail" ? "fail" : "success";
   const passToken = typeof body.passToken === "string" ? body.passToken : "";
+  const transactionRef =
+    typeof body.transactionRef === "string" ? body.transactionRef : undefined;
 
   if (!orderId) {
     return jsonError("Missing orderId", 400);
@@ -26,7 +28,7 @@ export async function POST(request: Request) {
   const result =
     outcome === "fail"
       ? await failUpiPayment(orderId, fallbackOrder)
-      : await confirmUpiPayment(orderId, fallbackOrder);
+      : await confirmUpiPayment(orderId, fallbackOrder, transactionRef);
 
   if (!result.ok) {
     return jsonError(result.message, result.status);

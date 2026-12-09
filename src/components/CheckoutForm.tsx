@@ -20,7 +20,7 @@ import FormField from "@/components/FormField";
 import OrderSummary from "@/components/OrderSummary";
 import PaymentMethod from "@/components/PaymentMethod";
 import PenaltyNotice from "@/components/PenaltyNotice";
-import QrCodeDisplay from "@/components/QrCodeDisplay";
+import UpiPaymentPanel from "@/components/UpiPaymentPanel";
 import { formatPrice } from "@/lib/format";
 import {
   PICKUP_HOURS_TEXT,
@@ -64,6 +64,7 @@ export default function CheckoutForm() {
   const [submitting, setSubmitting] = useState(false);
   const [pendingUpiOrder, setPendingUpiOrder] = useState<Order | null>(null);
   const [upiBusy, setUpiBusy] = useState(false);
+  const [upiRef, setUpiRef] = useState("");
 
   const penalty = usePenaltyCheck();
   const [now, setNow] = useState<Date | null>(null);
@@ -170,6 +171,7 @@ export default function CheckoutForm() {
       }
 
       saveClientOrderSnapshot(data.order);
+      setUpiRef("");
       setPendingUpiOrder(data.order);
     } catch {
       setServerError("Network error while placing order. Please try again.");
@@ -189,6 +191,8 @@ export default function CheckoutForm() {
           orderId: pendingUpiOrder.id,
           outcome,
           passToken: pendingUpiOrder.passToken,
+          transactionRef:
+            outcome === "success" ? upiRef.trim() || undefined : undefined,
         }),
       });
       const data = (await res.json()) as { order?: Order; error?: string };
@@ -540,26 +544,13 @@ export default function CheckoutForm() {
               </button>
             </div>
 
-            <div className="mt-5 rounded-xl border border-orange-100 bg-orange-50/70 p-4 text-center">
-              <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
-                Amount Payable
-              </p>
-              <p className="mt-1 text-3xl font-bold text-gray-900">
-                {formatPrice(total)}
-              </p>
-              <div className="mx-auto mt-4 flex w-fit items-center justify-center rounded-2xl border border-orange-200 bg-white p-2.5 text-gray-800 shadow-xs">
-                <QrCodeDisplay
-                  value={`upi://pay?pa=smartcanteen@upi&pn=Smart%20Canteen&am=${total}&cu=INR&tn=Order-${pendingUpiOrder.orderNumber}`}
-                  size={140}
-                  alt={`UPI payment QR for order #${pendingUpiOrder.orderNumber}`}
-                />
-              </div>
-              <p className="mt-3 text-xs text-gray-600">
-                Scan with Google Pay, PhonePe, Paytm, or BHIM
-              </p>
-              <p className="mt-1 font-mono text-xs font-semibold text-gray-800">
-                smartcanteen@upi
-              </p>
+            <div className="mt-4">
+              <UpiPaymentPanel
+                amount={total}
+                note={`Order-${pendingUpiOrder.orderNumber}`}
+                utrValue={upiRef}
+                onUtrChange={setUpiRef}
+              />
             </div>
 
             <div className="mt-5 space-y-2.5">
@@ -572,7 +563,7 @@ export default function CheckoutForm() {
                 <CheckCircle2 size={18} aria-hidden="true" />
                 {upiBusy
                   ? "Confirming Payment..."
-                  : `Complete Payment (${formatPrice(total)})`}
+                  : `Verify & Complete (${formatPrice(total)})`}
               </button>
               <button
                 type="button"

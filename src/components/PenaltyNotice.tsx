@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Smartphone,
 } from "lucide-react";
+import UpiPaymentPanel from "@/components/UpiPaymentPanel";
 import { formatPrice } from "@/lib/format";
 import { formatDateValue } from "@/lib/order-format";
 import type { PenaltyCheck } from "@/lib/use-penalty-check";
@@ -112,10 +113,15 @@ export default function PenaltyNotice({ penalty }: { penalty: PenaltyCheck }) {
                     />
                     UPI Penalty Settlement — {formatPrice(total)}
                   </div>
-                  <p className="mt-1 text-xs text-gray-600">
-                    UPI ID: <span className="font-mono font-semibold">smartcanteen@upi</span>
-                  </p>
-                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <div className="mt-3">
+                    <UpiPaymentPanel
+                      amount={total}
+                      note="Smart-Canteen-Penalty"
+                      showUtrInput={false}
+                      qrSize={136}
+                    />
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
                     <button
                       type="button"
                       disabled={loading}

@@ -2,6 +2,7 @@
 
 import { Banknote, ShieldCheck, Smartphone } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { UPI_MERCHANT } from "@/lib/upi";
 import type { PaymentMethodType } from "@/types/order";
 
 interface PaymentMethodProps {
@@ -17,8 +18,8 @@ const options: {
 }[] = [
   {
     value: "UPI",
-    title: "UPI",
-    text: "Pay securely using UPI",
+    title: "Pay Online with UPI (GPay / PhonePe / Paytm)",
+    text: `Instant QR & UPI ID payment to ${UPI_MERCHANT.name} (${UPI_MERCHANT.upiId})`,
     Icon: Smartphone,
   },
   {

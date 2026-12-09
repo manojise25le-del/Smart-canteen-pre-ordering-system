@@ -9,6 +9,7 @@ import { getBlockReason } from "@/lib/order-transitions";
 import { hashPassword, verifyPassword } from "@/lib/server/auth";
 import { signOrderPassToken } from "@/lib/server/order-token";
 import { openSqliteDatabase } from "@/lib/server/sqlite";
+import { sanitizeUpiReference } from "@/lib/upi";
 import type { SqliteDatabase } from "@/lib/server/sqlite";
 import {
   checkCategoryName,
@@ -1309,6 +1310,7 @@ export async function createOrder(input: {
 export async function confirmUpiPayment(
   orderId: string,
   fallbackOrder?: Order | null,
+  transactionRef?: string,
 ): Promise<
   { ok: true; order: Order } | { ok: false; status: number; message: string }
 > {
@@ -1328,7 +1330,10 @@ export async function confirmUpiPayment(
   const nowText = formatLocalDateTime(new Date());
   const nextStatus: OrderStatus =
     order.orderStatus === "PLACED" ? "CONFIRMED" : order.orderStatus;
-  const refId = `UPI${new Date().getFullYear()}${order.orderNumber}${Math.floor(100 + Math.random() * 900)}`;
+  const customRef = sanitizeUpiReference(transactionRef);
+  const refId =
+    customRef ??
+    `UPI${new Date().getFullYear()}${order.orderNumber}${Math.floor(100 + Math.random() * 900)}`;
 
   db.prepare(
     `UPDATE orders
