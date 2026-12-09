@@ -246,21 +246,74 @@ export default function CheckoutForm() {
 
   useEffect(() => {
     if (!pendingUpiOrder) return;
-    const handleVisibility = () => {
-      if (
-        document.visibilityState === "visible" &&
-        launchedUpiAppRef.current &&
-        !upiBusy
-      ) {
+
+    const triggerReturnVerify = () => {
+      if (launchedUpiAppRef.current && !upiBusy) {
         launchedUpiAppRef.current = false;
-        setAutoVerifySeconds(2);
+        setAutoVerifySeconds(1);
       }
     };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        triggerReturnVerify();
+      }
+    };
+
     document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", triggerReturnVerify);
+    window.addEventListener("pageshow", triggerReturnVerify);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", triggerReturnVerify);
+      window.removeEventListener("pageshow", triggerReturnVerify);
     };
   }, [pendingUpiOrder, upiBusy]);
+
+  useEffect(() => {
+    if (!pendingUpiOrder || upiBusy) return;
+    const trimmedRef = upiRef.trim();
+    if (!/^\d{12}$/.test(trimmedRef)) return;
+
+    const timer = setTimeout(() => {
+      void completeUpiPayment("success", true);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [completeUpiPayment, pendingUpiOrder, upiBusy, upiRef]);
+
+  useEffect(() => {
+    if (!pendingUpiOrder || upiBusy) return;
+    let active = true;
+    const poll = setInterval(async () => {
+      if (!active || document.visibilityState !== "visible") return;
+      try {
+        const suffix = pendingUpiOrder.passToken
+          ? `?p=${encodeURIComponent(pendingUpiOrder.passToken)}`
+          : "";
+        const res = await fetch(`/api/orders/${pendingUpiOrder.id}${suffix}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { order?: Order };
+        if (!active || !data.order) return;
+        if (data.order.paymentStatus === "SUCCESS") {
+          saveClientOrderSnapshot(data.order);
+          clearCart();
+          const nextSuffix = data.order.passToken
+            ? `?p=${encodeURIComponent(data.order.passToken)}`
+            : "";
+          setPendingUpiOrder(null);
+          router.push(`/order-confirmation/${data.order.id}${nextSuffix}`);
+        }
+      } catch {
+        // Ignore transient network errors while polling
+      }
+    }, 2000);
+    return () => {
+      active = false;
+      clearInterval(poll);
+    };
+  }, [clearCart, pendingUpiOrder, router, upiBusy]);
 
   useEffect(() => {
     if (!pendingUpiOrder || autoVerifySeconds === null || upiBusy) return;
@@ -614,6 +667,22 @@ export default function CheckoutForm() {
                 }}
               />
             </div>
+
+            {/^\d{12}$/.test(upiRef.trim()) && (
+              <div
+                role="status"
+                className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-900"
+              >
+                <Loader2
+                  size={14}
+                  className="shrink-0 animate-spin text-emerald-700"
+                  aria-hidden="true"
+                />
+                <span>
+                  12-digit UTR detected — verifying &amp; generating your bill...
+                </span>
+              </div>
+            )}
 
             {autoVerifySeconds !== null && (
               <div

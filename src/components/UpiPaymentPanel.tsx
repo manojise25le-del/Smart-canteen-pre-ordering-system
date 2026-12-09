@@ -120,8 +120,8 @@ export default function UpiPaymentPanel({
             className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 placeholder:text-gray-400 focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-100"
           />
           <p className="mt-1 text-[11px] text-gray-500">
-            Save your UPI reference ID on the receipt, or leave blank for quick
-            demo confirmation.
+            Paste your 12-digit UTR / Ref ID to auto-verify instantly, or pay
+            via UPI app and return to generate your bill.
           </p>
         </div>
       )}

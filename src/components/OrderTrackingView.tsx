@@ -45,13 +45,18 @@ export default function OrderTrackingView({
       order.orderStatus === "NO_SHOW";
     if (isTerminal) return;
 
+    const pollMs =
+      order.paymentStatus === "PROCESSING" || order.paymentStatus === "PENDING"
+        ? 2500
+        : 4000;
+
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") {
         void refreshOrder();
       }
-    }, 4000);
+    }, pollMs);
     return () => clearInterval(timer);
-  }, [order.orderStatus, refreshOrder]);
+  }, [order.orderStatus, order.paymentStatus, refreshOrder]);
 
   const canCancel =
     order.orderStatus === "PLACED" || order.orderStatus === "CONFIRMED";
