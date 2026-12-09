@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Receipt } from "lucide-react";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/StatusBadge";
 import { formatPrice } from "@/lib/format";
 import { getFoodById } from "@/lib/mock-data";
@@ -82,18 +82,33 @@ export default function OrderCard({ order }: { order: Order }) {
           </span>
         </p>
 
-        <Link
-          href={
-            order.passToken
-              ? `/orders/${order.id}?p=${encodeURIComponent(order.passToken)}`
-              : `/orders/${order.id}`
-          }
-          aria-label={`${isActive ? "Track" : "View details of"} order ${order.orderNumber}`}
-          className="inline-flex items-center gap-1 font-semibold text-orange-600 hover:text-orange-700"
-        >
-          {isActive ? "Track order" : "View details"}
-          <ArrowRight size={16} aria-hidden="true" />
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href={
+              order.passToken
+                ? `/bill/${order.id}?p=${encodeURIComponent(order.passToken)}`
+                : `/bill/${order.id}`
+            }
+            aria-label={`View bill for order ${order.orderNumber}`}
+            className="inline-flex items-center gap-1 font-medium text-gray-600 hover:text-orange-600"
+          >
+            <Receipt size={15} aria-hidden="true" />
+            Bill
+          </Link>
+
+          <Link
+            href={
+              order.passToken
+                ? `/orders/${order.id}?p=${encodeURIComponent(order.passToken)}`
+                : `/orders/${order.id}`
+            }
+            aria-label={`${isActive ? "Track" : "View details of"} order ${order.orderNumber}`}
+            className="inline-flex items-center gap-1 font-semibold text-orange-600 hover:text-orange-700"
+          >
+            {isActive ? "Track order" : "View details"}
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </div>
       </div>
     </article>
   );

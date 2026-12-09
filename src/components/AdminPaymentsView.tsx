@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Check, Clock, RefreshCw, Wallet, X } from "lucide-react";
 import { useAdminOrders } from "@/components/AdminOrdersProvider";
 import StatCard from "@/components/StatCard";
@@ -58,8 +59,10 @@ export default function AdminPaymentsView() {
 
   const waiting = orders.filter(
     (order) =>
-      order.paymentMethod === "COUNTER" &&
-      order.paymentStatus === "PENDING" &&
+      ((order.paymentMethod === "COUNTER" && order.paymentStatus === "PENDING") ||
+        (order.paymentMethod === "UPI" &&
+          (order.paymentStatus === "PENDING" ||
+            order.paymentStatus === "PROCESSING"))) &&
       order.orderStatus !== "CANCELLED" &&
       order.orderStatus !== "NO_SHOW",
   );
@@ -102,11 +105,11 @@ export default function AdminPaymentsView() {
 
       <section aria-labelledby="waiting-title" className="mt-10">
         <h2 id="waiting-title" className="text-xl font-semibold text-gray-900">
-          Counter payments waiting to be verified ({waiting.length})
+          Payments waiting to be verified ({waiting.length})
         </h2>
         <p className="mt-1 text-sm text-gray-600">
-          The customer pays at the counter. After receiving cash or UPI at the
-          desk, mark it paid here.
+          Confirm counter cash collection or verify incoming UPI transfers for
+          active orders.
         </p>
 
         {waiting.length > 0 ? (
@@ -117,7 +120,7 @@ export default function AdminPaymentsView() {
           </ul>
         ) : (
           <p className="mt-4 rounded-xl border border-dashed border-gray-300 bg-white px-4 py-8 text-center text-sm text-gray-600">
-            No counter payments are waiting for verification.
+            No payments are waiting for verification.
           </p>
         )}
       </section>
@@ -167,6 +170,7 @@ export default function AdminPaymentsView() {
                 <th scope="col" className="px-4 py-3 font-medium">Gateway</th>
                 <th scope="col" className="px-4 py-3 font-medium">Reference ID</th>
                 <th scope="col" className="px-4 py-3 font-medium">Date and time</th>
+                <th scope="col" className="px-4 py-3 font-medium">Bill</th>
               </tr>
             </thead>
             <tbody>
@@ -197,6 +201,14 @@ export default function AdminPaymentsView() {
                   <td className="px-4 py-3 text-gray-700">
                     {payment.dateTime ? formatPlacedAt(payment.dateTime) : "-"}
                   </td>
+                  <td className="px-4 py-3">
+                    <Link
+                      href={`/bill/${payment.orderId}`}
+                      className="text-xs font-semibold text-orange-600 hover:text-orange-700 hover:underline"
+                    >
+                      View Bill
+                    </Link>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -212,20 +224,24 @@ export default function AdminPaymentsView() {
 }
 
 function WaitingCard({ order }: { order: Order }) {
-  const { markCounterPaid } = useAdminOrders();
+  const { markCounterPaid, verifyUpiPaid } = useAdminOrders();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const amount = getOrderTotal(order);
+  const isUpi = order.paymentMethod === "UPI";
 
   async function handleVerify() {
-    const sure = window.confirm(
-      `Confirm that you received ${formatPrice(amount)} at the counter for order #${order.orderNumber}?`,
-    );
+    const promptText = isUpi
+      ? `Confirm that UPI payment of ${formatPrice(amount)} was received for order #${order.orderNumber}?`
+      : `Confirm that you received ${formatPrice(amount)} at the counter for order #${order.orderNumber}?`;
+    const sure = window.confirm(promptText);
     if (!sure) return;
     setBusy(true);
     setError(null);
     try {
-      const problem = await markCounterPaid(order.id);
+      const problem = isUpi
+        ? await verifyUpiPaid(order.id)
+        : await markCounterPaid(order.id);
       if (problem) setError(problem);
     } finally {
       setBusy(false);
@@ -250,7 +266,7 @@ function WaitingCard({ order }: { order: Order }) {
       </div>
 
       <p className="mt-3 text-sm text-gray-700">
-        Collect{" "}
+        {isUpi ? "UPI Expected: " : "Collect "}
         <span className="font-semibold text-gray-900">{formatPrice(amount)}</span>
         <span className="mx-2 text-gray-400" aria-hidden="true">
           |
@@ -259,14 +275,30 @@ function WaitingCard({ order }: { order: Order }) {
         {formatTimeValue(order.pickupTime)}
       </p>
 
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void handleVerify()}
-        className="mt-4 rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-orange-600 disabled:opacity-60"
-      >
-        {busy ? "Saving..." : "Mark paid (received at counter)"}
-      </button>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void handleVerify()}
+          className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-orange-600 disabled:opacity-60"
+        >
+          {busy
+            ? "Saving..."
+            : isUpi
+              ? "Confirm UPI payment received"
+              : "Mark paid (received at counter)"}
+        </button>
+        <Link
+          href={
+            order.passToken
+              ? `/bill/${order.id}?p=${encodeURIComponent(order.passToken)}`
+              : `/bill/${order.id}`
+          }
+          className="rounded-lg border border-orange-200 bg-white px-4 py-2 text-sm font-semibold text-orange-700 transition-colors hover:bg-orange-50"
+        >
+          View Bill
+        </Link>
+      </div>
 
       {error && (
         <p role="alert" className="mt-3 text-sm text-red-600">

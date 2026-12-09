@@ -32,6 +32,10 @@ interface AdminOrdersContextValue {
     next: OrderStatus,
   ) => Promise<string | undefined>;
   markCounterPaid: (orderId: string) => Promise<string | undefined>;
+  verifyUpiPaid: (
+    orderId: string,
+    transactionRef?: string,
+  ) => Promise<string | undefined>;
   markPenaltyPaid: (penaltyId: string) => Promise<string | undefined>;
   waivePenalty: (penaltyId: string) => Promise<string | undefined>;
   soundEnabled: boolean;
@@ -170,11 +174,45 @@ export function AdminOrdersProvider({ children }: { children: ReactNode }) {
         if (!res.ok || !data.orders) {
           return data.error ?? "Failed to mark counter payment as paid";
         }
+        knownIdsRef.current = new Set(data.orders.map((o) => o.id));
         setOrders(data.orders);
         if (data.penalties) setPenalties(data.penalties);
         return undefined;
       } catch {
         return "Network error while updating payment";
+      }
+    },
+    [],
+  );
+
+  const verifyUpiPaid = useCallback(
+    async (
+      orderId: string,
+      transactionRef?: string,
+    ): Promise<string | undefined> => {
+      try {
+        const res = await fetch(`/api/admin/orders/${orderId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "verify_upi_payment",
+            transactionRef,
+          }),
+        });
+        const data = (await res.json()) as {
+          orders?: Order[];
+          penalties?: Penalty[];
+          error?: string;
+        };
+        if (!res.ok || !data.orders) {
+          return data.error ?? "Failed to verify UPI payment";
+        }
+        knownIdsRef.current = new Set(data.orders.map((o) => o.id));
+        setOrders(data.orders);
+        if (data.penalties) setPenalties(data.penalties);
+        return undefined;
+      } catch {
+        return "Network error while verifying UPI payment";
       }
     },
     [],
@@ -245,6 +283,7 @@ export function AdminOrdersProvider({ children }: { children: ReactNode }) {
         refreshOrders,
         changeStatus,
         markCounterPaid,
+        verifyUpiPaid,
         markPenaltyPaid,
         waivePenalty,
         soundEnabled,

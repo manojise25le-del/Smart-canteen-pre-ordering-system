@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, RefreshCw, XCircle } from "lucide-react";
+import { ArrowLeft, Receipt, RefreshCw, XCircle } from "lucide-react";
 import OrderDetailsCard from "@/components/OrderDetailsCard";
 import OrderTracker from "@/components/OrderTracker";
 import { formatPlacedAt } from "@/lib/order-format";
@@ -114,6 +114,18 @@ export default function OrderTrackingView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={
+              order.passToken
+                ? `/bill/${order.id}?p=${encodeURIComponent(order.passToken)}`
+                : `/bill/${order.id}`
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-700 transition-colors hover:bg-orange-100"
+          >
+            <Receipt size={14} aria-hidden="true" />
+            View / Print Bill
+          </Link>
+
           <button
             type="button"
             onClick={() => void refreshOrder()}

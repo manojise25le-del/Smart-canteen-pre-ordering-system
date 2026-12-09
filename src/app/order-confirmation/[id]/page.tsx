@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Check, Clock, Info, X } from "lucide-react";
+import { Check, Clock, Info, Receipt, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import BillReceipt from "@/components/BillReceipt";
 import OrderDetailsCard from "@/components/OrderDetailsCard";
 import { verifyOrderPassToken } from "@/lib/server/order-token";
 import { ensureOrderPersisted, getOrderById } from "@/lib/server/store";
@@ -93,10 +94,15 @@ export default async function OrderConfirmationPage({
   const trackHref = order.passToken
     ? `/orders/${order.id}?p=${encodeURIComponent(order.passToken)}`
     : `/orders/${order.id}`;
+  const billHref = order.passToken
+    ? `/bill/${order.id}?p=${encodeURIComponent(order.passToken)}`
+    : `/bill/${order.id}`;
+  const showGeneratedBill =
+    order.paymentStatus === "SUCCESS" || order.paymentMethod === "COUNTER";
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
-      <div className="flex flex-col items-center text-center">
+    <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6 print:max-w-none print:px-0 print:py-0">
+      <div className="flex flex-col items-center text-center print:hidden">
         <span
           className={`flex h-16 w-16 items-center justify-center rounded-full ${banner.circleClass}`}
         >
@@ -118,16 +124,27 @@ export default async function OrderConfirmationPage({
         )}
       </div>
 
-      <div className="mt-8">
-        <OrderDetailsCard order={order} />
+      <div className="mt-8 print:mt-0">
+        {showGeneratedBill ? (
+          <BillReceipt order={order} />
+        ) : (
+          <OrderDetailsCard order={order} />
+        )}
       </div>
 
-      <div className="mt-6 flex flex-wrap justify-center gap-3">
+      <div className="mt-6 flex flex-wrap justify-center gap-3 print:hidden">
         <Link
           href={trackHref}
           className="rounded-lg bg-orange-500 px-6 py-3 font-semibold text-white transition-colors hover:bg-orange-600"
         >
           Track order
+        </Link>
+        <Link
+          href={billHref}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-white px-5 py-3 font-semibold text-gray-700 transition-colors hover:bg-orange-50"
+        >
+          <Receipt size={16} aria-hidden="true" />
+          Open printable bill
         </Link>
         <Link
           href="/menu"

@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CheckCircle2,
+  Loader2,
   Lock,
   ShieldCheck,
   ShoppingBag,
@@ -64,7 +65,12 @@ export default function CheckoutForm() {
   const [submitting, setSubmitting] = useState(false);
   const [pendingUpiOrder, setPendingUpiOrder] = useState<Order | null>(null);
   const [upiBusy, setUpiBusy] = useState(false);
+  const [upiVerifyingLabel, setUpiVerifyingLabel] = useState<string | null>(null);
   const [upiRef, setUpiRef] = useState("");
+  const [autoVerifySeconds, setAutoVerifySeconds] = useState<number | null>(
+    null,
+  );
+  const launchedUpiAppRef = useRef(false);
 
   const penalty = usePenaltyCheck();
   const [now, setNow] = useState<Date | null>(null);
@@ -172,6 +178,9 @@ export default function CheckoutForm() {
 
       saveClientOrderSnapshot(data.order);
       setUpiRef("");
+      setUpiVerifyingLabel(null);
+      setAutoVerifySeconds(null);
+      launchedUpiAppRef.current = false;
       setPendingUpiOrder(data.order);
     } catch {
       setServerError("Network error while placing order. Please try again.");
@@ -180,45 +189,94 @@ export default function CheckoutForm() {
     }
   }
 
-  async function completeUpiPayment(outcome: "success" | "fail") {
-    if (!pendingUpiOrder || upiBusy) return;
-    setUpiBusy(true);
-    try {
-      const res = await fetch("/api/payments/confirm", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderId: pendingUpiOrder.id,
-          outcome,
-          passToken: pendingUpiOrder.passToken,
-          transactionRef:
-            outcome === "success" ? upiRef.trim() || undefined : undefined,
-        }),
-      });
-      const data = (await res.json()) as { order?: Order; error?: string };
-      if (!res.ok || !data.order) {
-        setServerError(data.error ?? "Could not confirm payment");
-        setPendingUpiOrder(null);
-        return;
-      }
-
-      saveClientOrderSnapshot(data.order);
+  const completeUpiPayment = useCallback(
+    async (outcome: "success" | "fail", withDelay = false) => {
+      if (!pendingUpiOrder || upiBusy) return;
+      setAutoVerifySeconds(null);
+      setUpiBusy(true);
       if (outcome === "success") {
-        clearCart();
+        setUpiVerifyingLabel(
+          withDelay
+            ? "Verifying UPI payment & generating bill..."
+            : "Confirming payment & generating bill...",
+        );
       }
-      const orderId = data.order.id;
-      const suffix = data.order.passToken
-        ? `?p=${encodeURIComponent(data.order.passToken)}`
-        : "";
-      setPendingUpiOrder(null);
-      router.push(`/order-confirmation/${orderId}${suffix}`);
-    } catch {
-      setServerError("Network error while confirming UPI payment.");
-      setPendingUpiOrder(null);
-    } finally {
-      setUpiBusy(false);
+      try {
+        if (withDelay) {
+          await new Promise((resolve) => setTimeout(resolve, 750));
+        }
+        const res = await fetch("/api/payments/confirm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            orderId: pendingUpiOrder.id,
+            outcome,
+            passToken: pendingUpiOrder.passToken,
+            transactionRef:
+              outcome === "success" ? upiRef.trim() || undefined : undefined,
+          }),
+        });
+        const data = (await res.json()) as { order?: Order; error?: string };
+        if (!res.ok || !data.order) {
+          setServerError(data.error ?? "Could not confirm payment");
+          setPendingUpiOrder(null);
+          return;
+        }
+
+        saveClientOrderSnapshot(data.order);
+        if (outcome === "success") {
+          clearCart();
+        }
+        const orderId = data.order.id;
+        const suffix = data.order.passToken
+          ? `?p=${encodeURIComponent(data.order.passToken)}`
+          : "";
+        setPendingUpiOrder(null);
+        router.push(`/order-confirmation/${orderId}${suffix}`);
+      } catch {
+        setServerError("Network error while confirming UPI payment.");
+        setPendingUpiOrder(null);
+      } finally {
+        setUpiBusy(false);
+        setUpiVerifyingLabel(null);
+      }
+    },
+    [clearCart, pendingUpiOrder, router, upiBusy, upiRef],
+  );
+
+  useEffect(() => {
+    if (!pendingUpiOrder) return;
+    const handleVisibility = () => {
+      if (
+        document.visibilityState === "visible" &&
+        launchedUpiAppRef.current &&
+        !upiBusy
+      ) {
+        launchedUpiAppRef.current = false;
+        setAutoVerifySeconds(2);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [pendingUpiOrder, upiBusy]);
+
+  useEffect(() => {
+    if (!pendingUpiOrder || autoVerifySeconds === null || upiBusy) return;
+    if (autoVerifySeconds <= 0) {
+      const immediate = setTimeout(() => {
+        void completeUpiPayment("success", true);
+      }, 0);
+      return () => clearTimeout(immediate);
     }
-  }
+    const tick = setTimeout(() => {
+      setAutoVerifySeconds((current) =>
+        current !== null && current > 0 ? current - 1 : current,
+      );
+    }, 1000);
+    return () => clearTimeout(tick);
+  }, [autoVerifySeconds, completeUpiPayment, pendingUpiOrder, upiBusy]);
 
   if (!cartReady) {
     return (
@@ -550,34 +608,76 @@ export default function CheckoutForm() {
                 note={`Order-${pendingUpiOrder.orderNumber}`}
                 utrValue={upiRef}
                 onUtrChange={setUpiRef}
+                onUpiAppOpened={() => {
+                  launchedUpiAppRef.current = true;
+                  setAutoVerifySeconds(6);
+                }}
               />
             </div>
+
+            {autoVerifySeconds !== null && (
+              <div
+                role="status"
+                className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900"
+              >
+                <div className="flex items-center gap-2 font-medium">
+                  <Loader2
+                    size={15}
+                    className="shrink-0 animate-spin text-emerald-700"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Auto-verifying UPI payment &amp; generating bill in{" "}
+                    <strong>{autoVerifySeconds}s</strong>...
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAutoVerifySeconds(null)}
+                  className="shrink-0 font-semibold text-emerald-800 underline hover:text-emerald-950"
+                >
+                  Pause
+                </button>
+              </div>
+            )}
 
             <div className="mt-5 space-y-2.5">
               <button
                 type="button"
                 disabled={upiBusy}
-                onClick={() => void completeUpiPayment("success")}
+                onClick={() => void completeUpiPayment("success", true)}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-500 px-5 py-3 font-semibold text-white transition-colors hover:bg-orange-600 disabled:opacity-60"
               >
-                <CheckCircle2 size={18} aria-hidden="true" />
-                {upiBusy
-                  ? "Confirming Payment..."
-                  : `Verify & Complete (${formatPrice(total)})`}
+                {upiBusy ? (
+                  <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                )}
+                {upiVerifyingLabel ??
+                  `I've Paid — Verify & Generate Bill (${formatPrice(total)})`}
               </button>
+              {autoVerifySeconds === null && !upiBusy && (
+                <button
+                  type="button"
+                  onClick={() => setAutoVerifySeconds(8)}
+                  className="w-full rounded-lg border border-orange-200 bg-orange-50/70 px-4 py-2 text-xs font-semibold text-orange-800 transition-colors hover:bg-orange-100"
+                >
+                  Scanned QR? Auto-verify &amp; generate bill in 8s
+                </button>
+              )}
               <button
                 type="button"
                 disabled={upiBusy}
                 onClick={() => void completeUpiPayment("fail")}
                 className="w-full rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
               >
-                Cancel / Simulate Failed Payment
+                Cancel / Payment Not Completed
               </button>
             </div>
 
             <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-gray-500">
               <ShieldCheck size={14} className="text-green-600" aria-hidden="true" />
-              Encrypted UPI verification
+              Direct UPI verification • Bill generates automatically
             </p>
           </div>
         </div>

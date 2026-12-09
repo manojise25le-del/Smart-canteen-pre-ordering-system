@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/server/admin-guard";
 import {
   adminChangeOrderStatus,
   adminMarkOrderCounterPaid,
+  adminVerifyUpiPayment,
 } from "@/lib/server/store";
 import { ORDER_STATUSES } from "@/types/order";
 import type { OrderStatus } from "@/types/order";
@@ -26,6 +27,17 @@ export async function PATCH(
 
   if (body.action === "mark_counter_paid") {
     const result = await adminMarkOrderCounterPaid(id);
+    if (!result.ok) return jsonError(result.message, result.status);
+    return NextResponse.json({
+      orders: result.orders,
+      penalties: result.penalties,
+    });
+  }
+
+  if (body.action === "verify_upi_payment") {
+    const ref =
+      typeof body.transactionRef === "string" ? body.transactionRef : undefined;
+    const result = await adminVerifyUpiPayment(id, ref);
     if (!result.ok) return jsonError(result.message, result.status);
     return NextResponse.json({
       orders: result.orders,

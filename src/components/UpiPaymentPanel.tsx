@@ -11,6 +11,7 @@ interface UpiPaymentPanelProps {
   note: string;
   utrValue?: string;
   onUtrChange?: (value: string) => void;
+  onUpiAppOpened?: () => void;
   showUtrInput?: boolean;
   qrSize?: number;
 }
@@ -20,6 +21,7 @@ export default function UpiPaymentPanel({
   note,
   utrValue = "",
   onUtrChange,
+  onUpiAppOpened,
   showUtrInput = true,
   qrSize = 156,
 }: UpiPaymentPanelProps) {
@@ -91,6 +93,7 @@ export default function UpiPaymentPanel({
 
         <a
           href={upiUri}
+          onClick={() => onUpiAppOpened?.()}
           className="mt-2.5 inline-flex items-center justify-center gap-1.5 rounded-xl border border-orange-200 bg-white px-4 py-2 text-xs font-semibold text-orange-700 shadow-2xs transition-colors hover:bg-orange-50"
         >
           <ExternalLink size={13} aria-hidden="true" />

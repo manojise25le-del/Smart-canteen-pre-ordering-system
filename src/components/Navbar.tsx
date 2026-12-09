@@ -50,7 +50,7 @@ export default function Navbar() {
       : "/login";
 
   return (
-    <header className="sticky top-0 z-50 border-b border-orange-100 bg-white/95 shadow-2xs backdrop-blur-md">
+    <header className="sticky top-0 z-50 border-b border-orange-100 bg-white/95 shadow-2xs backdrop-blur-md print:hidden">
       <nav
         className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6"
         aria-label="Main navigation"

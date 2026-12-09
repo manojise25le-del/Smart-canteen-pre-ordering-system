@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { validateCartInput } from "@/lib/cart-validation";
 import { getInitialCategories, getInitialFoods } from "@/lib/mock-catalog";
@@ -7,10 +6,13 @@ import { getFoodById as getDefaultFoodById } from "@/lib/mock-data";
 import { getOrderTotal } from "@/lib/mock-orders";
 import { getBlockReason } from "@/lib/order-transitions";
 import { hashPassword, verifyPassword } from "@/lib/server/auth";
+import {
+  initializeSchemaAndSeed,
+  resolveLocalDataDirectory,
+} from "@/lib/server/db";
+import type { DbClient, DbTx } from "@/lib/server/db";
 import { signOrderPassToken } from "@/lib/server/order-token";
-import { openSqliteDatabase } from "@/lib/server/sqlite";
 import { sanitizeUpiReference } from "@/lib/upi";
-import type { SqliteDatabase } from "@/lib/server/sqlite";
 import {
   checkCategoryName,
   validateFoodForm,
@@ -43,16 +45,43 @@ interface LegacyJsonDatabase {
   penalties?: Penalty[];
 }
 
-function pad(value: number): string {
-  return String(value).padStart(2, "0");
+const BUSINESS_TIME_ZONE = "Asia/Kolkata";
+
+function getIstParts(date: Date): {
+  year: string;
+  month: string;
+  day: string;
+  hour: string;
+  minute: string;
+} {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: BUSINESS_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const map = new Map(parts.map((p) => [p.type, p.value]));
+  const rawHour = map.get("hour") ?? "00";
+  return {
+    year: map.get("year") ?? "2026",
+    month: map.get("month") ?? "01",
+    day: map.get("day") ?? "01",
+    hour: rawHour === "24" ? "00" : rawHour,
+    minute: map.get("minute") ?? "00",
+  };
 }
 
 export function formatLocalDate(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const { year, month, day } = getIstParts(date);
+  return `${year}-${month}-${day}`;
 }
 
 export function formatLocalDateTime(date: Date): string {
-  return `${formatLocalDate(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const { year, month, day, hour, minute } = getIstParts(date);
+  return `${year}-${month}-${day}T${hour}:${minute}`;
 }
 
 function offsetLocalDate(daysOffset: number): string {
@@ -79,84 +108,6 @@ function nextPrefixedId(prefix: string, ids: string[], digits: number): string {
   );
   return `${prefix}${String(highest + 1).padStart(digits, "0")}`;
 }
-
-const SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS users (
-  id TEXT PRIMARY KEY,
-  full_name TEXT NOT NULL,
-  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  phone TEXT NOT NULL,
-  employee_id TEXT NOT NULL DEFAULT '',
-  role TEXT NOT NULL CHECK (role IN ('USER', 'ADMIN')),
-  password_hash TEXT NOT NULL,
-  created_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS categories (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
-);
-
-CREATE TABLE IF NOT EXISTS foods (
-  id TEXT PRIMARY KEY,
-  category_id TEXT NOT NULL REFERENCES categories(id) ON UPDATE CASCADE ON DELETE RESTRICT,
-  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  description TEXT NOT NULL,
-  price INTEGER NOT NULL CHECK (price >= 1),
-  emoji TEXT NOT NULL DEFAULT '🍽️',
-  image_preview TEXT,
-  available INTEGER NOT NULL DEFAULT 1 CHECK (available IN (0, 1)),
-  popular INTEGER NOT NULL DEFAULT 0 CHECK (popular IN (0, 1)),
-  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
-);
-
-CREATE TABLE IF NOT EXISTS orders (
-  id TEXT PRIMARY KEY,
-  order_number TEXT NOT NULL UNIQUE,
-  user_id TEXT REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
-  customer_name TEXT,
-  customer_phone TEXT,
-  customer_employee_id TEXT,
-  pickup_date TEXT NOT NULL,
-  pickup_time TEXT NOT NULL,
-  notes TEXT NOT NULL DEFAULT '',
-  order_status TEXT NOT NULL CHECK (order_status IN ('PLACED', 'CONFIRMED', 'PREPARING', 'READY', 'COMPLETED', 'CANCELLED', 'NO_SHOW')),
-  payment_status TEXT NOT NULL CHECK (payment_status IN ('PENDING', 'PROCESSING', 'SUCCESS', 'FAILED', 'REFUNDED')),
-  payment_method TEXT NOT NULL CHECK (payment_method IN ('UPI', 'COUNTER')),
-  payment_reference_id TEXT,
-  placed_at TEXT NOT NULL,
-  paid_at TEXT
-);
-
-CREATE TABLE IF NOT EXISTS order_items (
-  id TEXT PRIMARY KEY,
-  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-  food_id TEXT NOT NULL REFERENCES foods(id) ON UPDATE CASCADE ON DELETE RESTRICT,
-  name TEXT NOT NULL,
-  unit_price INTEGER NOT NULL CHECK (unit_price >= 0),
-  quantity INTEGER NOT NULL CHECK (quantity >= 1),
-  image_url TEXT
-);
-
-CREATE TABLE IF NOT EXISTS penalties (
-  id TEXT PRIMARY KEY,
-  user_id TEXT REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
-  customer_name TEXT,
-  order_id TEXT REFERENCES orders(id) ON UPDATE CASCADE ON DELETE SET NULL,
-  order_number TEXT NOT NULL,
-  amount INTEGER NOT NULL CHECK (amount >= 0),
-  status TEXT NOT NULL CHECK (status IN ('UNPAID', 'PAID', 'WAIVED')),
-  missed_date TEXT NOT NULL,
-  resolved_at TEXT,
-  resolved_how TEXT CHECK (resolved_how IN ('COUNTER', 'UPI', 'WAIVED') OR resolved_how IS NULL)
-);
-
-CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(user_id);
-CREATE INDEX IF NOT EXISTS idx_orders_placed_at ON orders(placed_at);
-CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
-CREATE INDEX IF NOT EXISTS idx_penalties_user_status ON penalties(user_id, status);
-`;
 
 function buildSeedData(): {
   users: StoredUser[];
@@ -507,49 +458,25 @@ function loadLegacyJsonIfPresent(dataDir: string): LegacyJsonDatabase | null {
   }
 }
 
-function insertSeedData(
-  db: SqliteDatabase,
-  data: {
-    users: StoredUser[];
-    categories: Category[];
-    foods: CatalogFood[];
-    orders: Order[];
-    penalties: Penalty[];
-  },
-) {
-  const insertUser = db.prepare(`
-    INSERT INTO users (id, full_name, email, phone, employee_id, role, password_hash, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-  const insertCat = db.prepare(`
-    INSERT INTO categories (id, name, active) VALUES (?, ?, ?)
-  `);
-  const insertFood = db.prepare(`
-    INSERT INTO foods (id, category_id, name, description, price, emoji, image_preview, available, popular, active)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-  const insertOrder = db.prepare(`
-    INSERT INTO orders (
-      id, order_number, user_id, customer_name, customer_phone, customer_employee_id,
-      pickup_date, pickup_time, notes, order_status, payment_status, payment_method,
-      payment_reference_id, placed_at, paid_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-  const insertItem = db.prepare(`
-    INSERT INTO order_items (id, order_id, food_id, name, unit_price, quantity, image_url)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `);
-  const insertPenalty = db.prepare(`
-    INSERT INTO penalties (
-      id, user_id, customer_name, order_id, order_number, amount, status,
-      missed_date, resolved_at, resolved_how
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
+async function insertSeedData(tx: DbTx): Promise<void> {
+  const legacy =
+    tx.kind === "sqlite"
+      ? loadLegacyJsonIfPresent(resolveLocalDataDirectory())
+      : null;
+  const seed = buildSeedData();
+  const data = {
+    users: legacy?.users?.length ? legacy.users : seed.users,
+    categories: legacy?.categories?.length ? legacy.categories : seed.categories,
+    foods: legacy?.foods?.length ? legacy.foods : seed.foods,
+    orders: legacy?.orders?.length ? legacy.orders : seed.orders,
+    penalties: legacy?.penalties?.length ? legacy.penalties : seed.penalties,
+  };
 
-  db.exec("BEGIN;");
-  try {
-    for (const u of data.users) {
-      insertUser.run(
+  for (const u of data.users) {
+    await tx.insertIgnore(
+      "users (id, full_name, email, phone, employee_id, role, password_hash, created_at)",
+      "?, ?, ?, ?, ?, ?, ?, ?",
+      [
         u.id,
         u.fullName,
         u.email,
@@ -558,15 +485,25 @@ function insertSeedData(
         u.role,
         u.passwordHash,
         u.createdAt,
-      );
-    }
-    for (const c of data.categories) {
-      insertCat.run(c.id, c.name, c.active ? 1 : 0);
-    }
-    for (const f of data.foods) {
-      const image =
-        f.imagePreview ?? getDefaultFoodById(f.id)?.imagePreview ?? null;
-      insertFood.run(
+      ],
+    );
+  }
+
+  for (const c of data.categories) {
+    await tx.insertIgnore("categories (id, name, active)", "?, ?, ?", [
+      c.id,
+      c.name,
+      c.active ? 1 : 0,
+    ]);
+  }
+
+  for (const f of data.foods) {
+    const image =
+      f.imagePreview ?? getDefaultFoodById(f.id)?.imagePreview ?? null;
+    await tx.insertIgnore(
+      "foods (id, category_id, name, description, price, emoji, image_preview, available, popular, active)",
+      "?, ?, ?, ?, ?, ?, ?, ?, ?, ?",
+      [
         f.id,
         f.categoryId,
         f.name,
@@ -577,10 +514,15 @@ function insertSeedData(
         f.available ? 1 : 0,
         f.popular ? 1 : 0,
         f.active ? 1 : 0,
-      );
-    }
-    for (const o of data.orders) {
-      insertOrder.run(
+      ],
+    );
+  }
+
+  for (const o of data.orders) {
+    await tx.insertIgnore(
+      "orders (id, order_number, user_id, customer_name, customer_phone, customer_employee_id, pickup_date, pickup_time, notes, order_status, payment_status, payment_method, payment_reference_id, placed_at, paid_at)",
+      "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?",
+      [
         o.id,
         o.orderNumber,
         o.userId ?? null,
@@ -596,11 +538,15 @@ function insertSeedData(
         o.paymentReferenceId ?? null,
         o.placedAt,
         o.paidAt ?? null,
-      );
-      for (const item of o.items) {
-        const image =
-          item.imageUrl ?? getDefaultFoodById(item.foodId)?.imagePreview ?? null;
-        insertItem.run(
+      ],
+    );
+    for (const item of o.items) {
+      const image =
+        item.imageUrl ?? getDefaultFoodById(item.foodId)?.imagePreview ?? null;
+      await tx.insertIgnore(
+        "order_items (id, order_id, food_id, name, unit_price, quantity, image_url)",
+        "?, ?, ?, ?, ?, ?, ?",
+        [
           item.id,
           o.id,
           item.foodId,
@@ -608,11 +554,16 @@ function insertSeedData(
           item.unitPrice,
           item.quantity,
           image,
-        );
-      }
+        ],
+      );
     }
-    for (const p of data.penalties) {
-      insertPenalty.run(
+  }
+
+  for (const p of data.penalties) {
+    await tx.insertIgnore(
+      "penalties (id, user_id, customer_name, order_id, order_number, amount, status, missed_date, resolved_at, resolved_how)",
+      "?, ?, ?, ?, ?, ?, ?, ?, ?, ?",
+      [
         p.id,
         p.userId ?? null,
         p.customerName ?? null,
@@ -623,140 +574,90 @@ function insertSeedData(
         p.missedDate,
         p.resolvedAt ?? null,
         p.resolvedHow ?? null,
-      );
-    }
-    db.exec("COMMIT;");
-  } catch (err) {
-    db.exec("ROLLBACK;");
-    throw err;
+      ],
+    );
   }
 }
 
-const globalForSqlite = globalThis as unknown as {
-  __canteenSqliteDb?: SqliteDatabase;
-};
-
-function resolveDbDirectory(): string {
-  const primaryDir = path.join(process.cwd(), "data");
-  try {
-    fs.mkdirSync(/*turbopackIgnore: true*/ primaryDir, { recursive: true });
-    const testPath = path.join(primaryDir, ".write-check");
-    fs.writeFileSync(/*turbopackIgnore: true*/ testPath, "ok", "utf8");
-    fs.unlinkSync(/*turbopackIgnore: true*/ testPath);
-    return primaryDir;
-  } catch {
-    const fallbackDir = path.join(os.tmpdir(), "smart-canteen-data");
-    fs.mkdirSync(/*turbopackIgnore: true*/ fallbackDir, { recursive: true });
-    return fallbackDir;
-  }
-}
-
-function getDb(): SqliteDatabase {
-  if (globalForSqlite.__canteenSqliteDb) {
-    return globalForSqlite.__canteenSqliteDb;
-  }
-
-  const dataDir = resolveDbDirectory();
-  const dbPath = path.join(dataDir, "canteen.db");
-  const db = openSqliteDatabase(dbPath);
-  db.exec(SCHEMA_SQL);
-
-  const countRow = db.prepare("SELECT COUNT(*) AS cnt FROM users").get();
-  const userCount = Number(countRow?.cnt ?? 0);
-
-  if (userCount === 0) {
-    const legacy = loadLegacyJsonIfPresent(dataDir);
-    const seed = buildSeedData();
-    insertSeedData(db, {
-      users: legacy?.users?.length ? legacy.users : seed.users,
-      categories: legacy?.categories?.length ? legacy.categories : seed.categories,
-      foods: legacy?.foods?.length ? legacy.foods : seed.foods,
-      orders: legacy?.orders?.length ? legacy.orders : seed.orders,
-      penalties: legacy?.penalties?.length ? legacy.penalties : seed.penalties,
-    });
-  } else {
-    syncDefaultCatalogUpdates(db);
-  }
-
-  globalForSqlite.__canteenSqliteDb = db;
-  return db;
-}
-
-function syncDefaultCatalogUpdates(db: SqliteDatabase): void {
+async function syncDefaultCatalogUpdates(db: DbClient): Promise<void> {
   const defaultCategories = getInitialCategories();
-  const findCat = db.prepare(
-    "SELECT id, name, active FROM categories WHERE LOWER(name) = LOWER(?)",
-  );
-  const insertCat = db.prepare(
-    "INSERT INTO categories (id, name, active) VALUES (?, ?, ?)",
-  );
-
   const resolvedCategories: Category[] = [];
+
   for (const cat of defaultCategories) {
-    const existing = findCat.get(cat.name) as
-      | { id: string; name: string; active: number }
-      | undefined;
+    const existing = await db.get<{ id: string; name: string; active: number }>(
+      "SELECT id, name, active FROM categories WHERE LOWER(name) = LOWER(?)",
+      [cat.name],
+    );
     if (existing) {
       resolvedCategories.push({
         id: existing.id,
         name: existing.name,
-        active: Boolean(existing.active),
+        active: Number(existing.active) === 1,
       });
     } else {
-      insertCat.run(cat.id, cat.name, cat.active ? 1 : 0);
+      await db.insertIgnore("categories (id, name, active)", "?, ?, ?", [
+        cat.id,
+        cat.name,
+        cat.active ? 1 : 0,
+      ]);
       resolvedCategories.push(cat);
     }
   }
 
   const defaultFoods = getInitialFoods(resolvedCategories);
-  const findFood = db.prepare("SELECT id FROM foods WHERE id = ?");
-  const insertFood = db.prepare(
-    `INSERT INTO foods (id, category_id, name, description, price, emoji, image_preview, available, popular, active)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  );
-
   for (const food of defaultFoods) {
-    const existing = findFood.get(food.id);
+    const existing = await db.get("SELECT id FROM foods WHERE id = ?", [
+      food.id,
+    ]);
     if (!existing) {
-      insertFood.run(
-        food.id,
-        food.categoryId,
-        food.name,
-        food.description,
-        food.price,
-        food.emoji,
-        food.imagePreview ?? null,
-        food.available ? 1 : 0,
-        food.popular ? 1 : 0,
-        food.active ? 1 : 0,
+      await db.insertIgnore(
+        "foods (id, category_id, name, description, price, emoji, image_preview, available, popular, active)",
+        "?, ?, ?, ?, ?, ?, ?, ?, ?, ?",
+        [
+          food.id,
+          food.categoryId,
+          food.name,
+          food.description,
+          food.price,
+          food.emoji,
+          food.imagePreview ?? null,
+          food.available ? 1 : 0,
+          food.popular ? 1 : 0,
+          food.active ? 1 : 0,
+        ],
       );
     }
   }
 
-  db.prepare(
+  await db.run(
     `UPDATE foods
      SET image_preview = '/images/food/masala-chai-artisan.jpg',
          description = 'Velvety spiced tea brewed with ginger, green cardamom, and cinnamon'
      WHERE id = 'food-009' AND image_preview = '/images/food/masala-chai-kullad.jpg'`,
-  ).run();
+  );
 
-  db.prepare(
+  await db.run(
     `UPDATE order_items
      SET image_url = '/images/food/masala-chai-artisan.jpg'
      WHERE food_id = 'food-009' AND image_url = '/images/food/masala-chai-kullad.jpg'`,
-  ).run();
+  );
 }
 
-function runInTransaction<T>(db: SqliteDatabase, fn: () => T): T {
-  db.exec("BEGIN IMMEDIATE;");
-  try {
-    const res = fn();
-    db.exec("COMMIT;");
-    return res;
-  } catch (err) {
-    db.exec("ROLLBACK;");
-    throw err;
+const globalForStore = globalThis as unknown as {
+  __canteenDbPromise?: Promise<DbClient>;
+};
+
+async function getDb(): Promise<DbClient> {
+  if (!globalForStore.__canteenDbPromise) {
+    globalForStore.__canteenDbPromise = initializeSchemaAndSeed(
+      insertSeedData,
+      syncDefaultCatalogUpdates,
+    ).catch((err) => {
+      globalForStore.__canteenDbPromise = undefined;
+      throw err;
+    });
   }
+  return globalForStore.__canteenDbPromise;
 }
 
 function mapUserRow(row: Record<string, unknown>): StoredUser {
@@ -812,22 +713,21 @@ function mapPenaltyRow(row: Record<string, unknown>): Penalty {
   };
 }
 
-function loadOrdersWithItems(
-  db: SqliteDatabase,
+async function loadOrdersWithItems(
+  db: DbTx,
   whereClause = "",
   params: unknown[] = [],
-): Order[] {
-  const orderRows = db
-    .prepare(
-      `SELECT * FROM orders ${whereClause} ORDER BY placed_at DESC, order_number DESC`,
-    )
-    .all(...params);
+): Promise<Order[]> {
+  const orderRows = await db.all(
+    `SELECT * FROM orders ${whereClause} ORDER BY placed_at DESC, order_number DESC`,
+    params,
+  );
 
   if (orderRows.length === 0) return [];
 
-  const itemRows = db
-    .prepare("SELECT * FROM order_items ORDER BY rowid ASC")
-    .all();
+  const itemRows = await db.all(
+    `SELECT * FROM order_items ORDER BY ${db.seqCol} ASC`,
+  );
 
   const itemsByOrder = new Map<string, OrderItem[]>();
   for (const row of itemRows) {
@@ -877,13 +777,13 @@ export async function getDatabaseHealth(): Promise<{
   menuItems: number;
   ordersCount: number;
 }> {
-  const db = getDb();
-  const foods = db
-    .prepare("SELECT COUNT(*) AS cnt FROM foods WHERE active = 1")
-    .get();
-  const orders = db.prepare("SELECT COUNT(*) AS cnt FROM orders").get();
+  const db = await getDb();
+  const foods = await db.get(
+    "SELECT COUNT(*) AS cnt FROM foods WHERE active = 1",
+  );
+  const orders = await db.get("SELECT COUNT(*) AS cnt FROM orders");
   return {
-    database: "sqlite",
+    database: db.kind,
     menuItems: Number(foods?.cnt ?? 0),
     ordersCount: Number(orders?.cnt ?? 0),
   };
@@ -896,8 +796,8 @@ export async function getDatabaseHealth(): Promise<{
 export async function findPublicUserById(
   userId: string,
 ): Promise<PublicUser | null> {
-  const db = getDb();
-  const row = db.prepare("SELECT * FROM users WHERE id = ?").get(userId);
+  const db = await getDb();
+  const row = await db.get("SELECT * FROM users WHERE id = ?", [userId]);
   return row ? toPublicUser(mapUserRow(row)) : null;
 }
 
@@ -917,10 +817,13 @@ export async function authenticateUser(
 ): Promise<
   { ok: true; user: PublicUser } | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
+  const db = await getDb();
   const normalized = email.trim().toLowerCase();
   const resolvedEmail = LEGACY_EMAIL_ALIASES[normalized] ?? normalized;
-  const row = db.prepare("SELECT * FROM users WHERE email = ?").get(resolvedEmail);
+  const row = await db.get(
+    "SELECT * FROM users WHERE LOWER(email) = LOWER(?)",
+    [resolvedEmail],
+  );
   if (!row) {
     return { ok: false, status: 401, message: "Invalid email or password" };
   }
@@ -951,9 +854,12 @@ export async function registerNewUser(input: {
 }): Promise<
   { ok: true; user: PublicUser } | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
+  const db = await getDb();
   const email = input.email.trim().toLowerCase();
-  const existing = db.prepare("SELECT id FROM users WHERE email = ?").get(email);
+  const existing = await db.get(
+    "SELECT id FROM users WHERE LOWER(email) = LOWER(?)",
+    [email],
+  );
   if (existing) {
     return {
       ok: false,
@@ -973,18 +879,19 @@ export async function registerNewUser(input: {
     createdAt: formatLocalDateTime(new Date()),
   };
 
-  db.prepare(
+  await db.run(
     `INSERT INTO users (id, full_name, email, phone, employee_id, role, password_hash, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    user.id,
-    user.fullName,
-    user.email,
-    user.phone,
-    user.employeeId,
-    user.role,
-    user.passwordHash,
-    user.createdAt,
+    [
+      user.id,
+      user.fullName,
+      user.email,
+      user.phone,
+      user.employeeId,
+      user.role,
+      user.passwordHash,
+      user.createdAt,
+    ],
   );
 
   return { ok: true, user: toPublicUser(user) };
@@ -997,51 +904,48 @@ export async function registerNewUser(input: {
 export async function getPublicMenu(options?: {
   includeInactive?: boolean;
 }): Promise<{ foods: FoodItem[]; categories: string[] }> {
-  const db = getDb();
-  const activeCategories = db
-    .prepare("SELECT name FROM categories WHERE active = 1 ORDER BY rowid ASC")
-    .all()
-    .map((row) => String(row.name));
+  const db = await getDb();
+  const activeCategories = (
+    await db.all(
+      `SELECT name FROM categories WHERE active = 1 ORDER BY ${db.seqCol} ASC`,
+    )
+  ).map((row) => String(row.name));
 
   const sql = options?.includeInactive
     ? `SELECT f.*, c.name AS category_name
        FROM foods f
        JOIN categories c ON c.id = f.category_id
-       ORDER BY f.rowid ASC`
+       ORDER BY f.${db.seqCol} ASC`
     : `SELECT f.*, c.name AS category_name
        FROM foods f
        JOIN categories c ON c.id = f.category_id
        WHERE f.active = 1 AND c.active = 1
-       ORDER BY f.rowid ASC`;
+       ORDER BY f.${db.seqCol} ASC`;
 
-  const foods: FoodItem[] = db
-    .prepare(sql)
-    .all()
-    .map((row) => ({
-      id: String(row.id),
-      name: String(row.name),
-      description: String(row.description),
-      price: Number(row.price),
-      category: String(row.category_name),
-      emoji: String(row.emoji),
-      imagePreview: row.image_preview ? String(row.image_preview) : undefined,
-      available: Number(row.available) === 1,
-      popular: Number(row.popular) === 1,
-    }));
+  const foods: FoodItem[] = (await db.all(sql)).map((row) => ({
+    id: String(row.id),
+    name: String(row.name),
+    description: String(row.description),
+    price: Number(row.price),
+    category: String(row.category_name),
+    emoji: String(row.emoji),
+    imagePreview: row.image_preview ? String(row.image_preview) : undefined,
+    available: Number(row.available) === 1,
+    popular: Number(row.popular) === 1,
+  }));
 
   return { foods, categories: activeCategories };
 }
 
 export async function getPublicFoodById(id: string): Promise<FoodItem | null> {
-  const db = getDb();
-  const row = db
-    .prepare(
-      `SELECT f.*, c.name AS category_name
-       FROM foods f
-       JOIN categories c ON c.id = f.category_id
-       WHERE f.id = ? AND f.active = 1 AND c.active = 1`,
-    )
-    .get(id);
+  const db = await getDb();
+  const row = await db.get(
+    `SELECT f.*, c.name AS category_name
+     FROM foods f
+     JOIN categories c ON c.id = f.category_id
+     WHERE f.id = ? AND f.active = 1 AND c.active = 1`,
+    [id],
+  );
 
   if (!row) return null;
   return {
@@ -1072,9 +976,9 @@ export async function getOrdersForViewer(
   userId: string | null,
   guestOrderIds: string[],
 ): Promise<Order[]> {
-  const db = getDb();
+  const db = await getDb();
   const guestSet = new Set(guestOrderIds);
-  const all = loadOrdersWithItems(db);
+  const all = await loadOrdersWithItems(db);
   return all
     .filter((order) => {
       if (userId && order.userId === userId) return true;
@@ -1084,8 +988,8 @@ export async function getOrdersForViewer(
 }
 
 export async function getOrderById(id: string): Promise<Order | null> {
-  const db = getDb();
-  const list = loadOrdersWithItems(db, "WHERE id = ?", [id]);
+  const db = await getDb();
+  const list = await loadOrdersWithItems(db, "WHERE id = ?", [id]);
   return list[0] ? withPassToken(list[0]) : null;
 }
 
@@ -1093,63 +997,63 @@ export async function ensureOrderPersisted(fallback: Order): Promise<Order> {
   const existing = await getOrderById(fallback.id);
   if (existing) return existing;
 
-  const db = getDb();
-  return runInTransaction(db, () => {
-    const again = loadOrdersWithItems(db, "WHERE id = ?", [fallback.id])[0];
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    const again = (await loadOrdersWithItems(tx, "WHERE id = ?", [fallback.id]))[0];
     if (again) return withPassToken(again);
 
     const validUserId =
       fallback.userId &&
-      db.prepare("SELECT id FROM users WHERE id = ?").get(fallback.userId)
+      (await tx.get("SELECT id FROM users WHERE id = ?", [fallback.userId]))
         ? fallback.userId
         : null;
 
-    db.prepare(
-      `INSERT OR IGNORE INTO orders (
-        id, order_number, user_id, customer_name, customer_phone, customer_employee_id,
-        pickup_date, pickup_time, notes, order_status, payment_status, payment_method,
-        payment_reference_id, placed_at, paid_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      fallback.id,
-      fallback.orderNumber,
-      validUserId,
-      fallback.customerName ?? null,
-      fallback.customerPhone ?? null,
-      fallback.customerEmployeeId ?? null,
-      fallback.pickupDate,
-      fallback.pickupTime,
-      fallback.notes ?? "",
-      fallback.orderStatus,
-      fallback.paymentStatus,
-      fallback.paymentMethod,
-      fallback.paymentReferenceId ?? null,
-      fallback.placedAt,
-      fallback.paidAt ?? null,
+    await tx.insertIgnore(
+      "orders (id, order_number, user_id, customer_name, customer_phone, customer_employee_id, pickup_date, pickup_time, notes, order_status, payment_status, payment_method, payment_reference_id, placed_at, paid_at)",
+      "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?",
+      [
+        fallback.id,
+        fallback.orderNumber,
+        validUserId,
+        fallback.customerName ?? null,
+        fallback.customerPhone ?? null,
+        fallback.customerEmployeeId ?? null,
+        fallback.pickupDate,
+        fallback.pickupTime,
+        fallback.notes ?? "",
+        fallback.orderStatus,
+        fallback.paymentStatus,
+        fallback.paymentMethod,
+        fallback.paymentReferenceId ?? null,
+        fallback.placedAt,
+        fallback.paidAt ?? null,
+      ],
     );
 
-    const insertItem = db.prepare(
-      `INSERT OR IGNORE INTO order_items (id, order_id, food_id, name, unit_price, quantity, image_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    );
     for (const item of fallback.items) {
-      const validFoodId = db
-        .prepare("SELECT id FROM foods WHERE id = ?")
-        .get(item.foodId)
+      const validFoodId = (await tx.get("SELECT id FROM foods WHERE id = ?", [
+        item.foodId,
+      ]))
         ? item.foodId
         : "food-001";
-      insertItem.run(
-        item.id,
-        fallback.id,
-        validFoodId,
-        item.name,
-        item.unitPrice,
-        item.quantity,
-        item.imageUrl ?? null,
+      await tx.insertIgnore(
+        "order_items (id, order_id, food_id, name, unit_price, quantity, image_url)",
+        "?, ?, ?, ?, ?, ?, ?",
+        [
+          item.id,
+          fallback.id,
+          validFoodId,
+          item.name,
+          item.unitPrice,
+          item.quantity,
+          item.imageUrl ?? null,
+        ],
       );
     }
 
-    const inserted = loadOrdersWithItems(db, "WHERE id = ?", [fallback.id])[0];
+    const inserted = (
+      await loadOrdersWithItems(tx, "WHERE id = ?", [fallback.id])
+    )[0];
     return withPassToken(inserted ?? fallback);
   });
 }
@@ -1158,11 +1062,12 @@ export async function getUnpaidPenaltiesForUser(
   userId: string | null,
 ): Promise<Penalty[]> {
   if (!userId) return [];
-  const db = getDb();
-  return db
-    .prepare("SELECT * FROM penalties WHERE user_id = ? AND status = 'UNPAID'")
-    .all(userId)
-    .map(mapPenaltyRow);
+  const db = await getDb();
+  const rows = await db.all(
+    "SELECT * FROM penalties WHERE user_id = ? AND status = 'UNPAID'",
+    [userId],
+  );
+  return rows.map(mapPenaltyRow);
 }
 
 export async function createOrder(input: {
@@ -1178,17 +1083,14 @@ export async function createOrder(input: {
       fieldErrors?: Record<string, string>;
     }
 > {
-  const db = getDb();
+  const db = await getDb();
 
   if (input.userId) {
-    const unpaidCount = Number(
-      db
-        .prepare(
-          "SELECT COUNT(*) AS cnt FROM penalties WHERE user_id = ? AND status = 'UNPAID'",
-        )
-        .get(input.userId)?.cnt ?? 0,
+    const unpaidRow = await db.get<{ cnt: number | string }>(
+      "SELECT COUNT(*) AS cnt FROM penalties WHERE user_id = ? AND status = 'UNPAID'",
+      [input.userId],
     );
-    if (unpaidCount > 0) {
+    if (Number(unpaidRow?.cnt ?? 0) > 0) {
       return {
         ok: false,
         status: 409,
@@ -1222,17 +1124,16 @@ export async function createOrder(input: {
     };
   }
 
-  return runInTransaction(db, () => {
-    const existingNums = db
-      .prepare("SELECT order_number FROM orders")
-      .all()
-      .map((r) => Number(String(r.order_number).replace(/\D/g, "")) || 0);
+  return db.withOrderLock(async (tx) => {
+    const existingRows = await tx.all<{ order_number: string }>(
+      "SELECT order_number FROM orders",
+    );
+    const existingNums = existingRows.map(
+      (r) => Number(String(r.order_number).replace(/\D/g, "")) || 0,
+    );
     const highestNum = Math.max(100, ...existingNums);
     const nextNum = highestNum + 1;
-    const serverlessSuffix = process.env.VERCEL
-      ? `-${Math.random().toString(36).slice(2, 5)}`
-      : "";
-    const orderId = `order-${nextNum}${serverlessSuffix}`;
+    const orderId = `order-${nextNum}`;
     const orderNumber = `A${nextNum}`;
     const isCounter = input.checkout.paymentMethod === "COUNTER";
     const placedAt = formatLocalDateTime(now);
@@ -1264,43 +1165,44 @@ export async function createOrder(input: {
       placedAt,
     };
 
-    db.prepare(
+    await tx.run(
       `INSERT INTO orders (
         id, order_number, user_id, customer_name, customer_phone, customer_employee_id,
         pickup_date, pickup_time, notes, order_status, payment_status, payment_method,
         payment_reference_id, placed_at, paid_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      order.id,
-      order.orderNumber,
-      order.userId ?? null,
-      order.customerName ?? null,
-      order.customerPhone ?? null,
-      order.customerEmployeeId ?? null,
-      order.pickupDate,
-      order.pickupTime,
-      order.notes,
-      order.orderStatus,
-      order.paymentStatus,
-      order.paymentMethod,
-      null,
-      order.placedAt,
-      null,
+      [
+        order.id,
+        order.orderNumber,
+        order.userId ?? null,
+        order.customerName ?? null,
+        order.customerPhone ?? null,
+        order.customerEmployeeId ?? null,
+        order.pickupDate,
+        order.pickupTime,
+        order.notes,
+        order.orderStatus,
+        order.paymentStatus,
+        order.paymentMethod,
+        null,
+        order.placedAt,
+        null,
+      ],
     );
 
-    const insertItem = db.prepare(
-      `INSERT INTO order_items (id, order_id, food_id, name, unit_price, quantity, image_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    );
     for (const item of order.items) {
-      insertItem.run(
-        item.id,
-        order.id,
-        item.foodId,
-        item.name,
-        item.unitPrice,
-        item.quantity,
-        item.imageUrl ?? null,
+      await tx.run(
+        `INSERT INTO order_items (id, order_id, food_id, name, unit_price, quantity, image_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          item.id,
+          order.id,
+          item.foodId,
+          item.name,
+          item.unitPrice,
+          item.quantity,
+          item.imageUrl ?? null,
+        ],
       );
     }
 
@@ -1315,7 +1217,7 @@ export async function confirmUpiPayment(
 ): Promise<
   { ok: true; order: Order } | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
+  const db = await getDb();
   let order = await getOrderById(orderId);
   if (!order && fallbackOrder && fallbackOrder.id === orderId) {
     order = await ensureOrderPersisted(fallbackOrder);
@@ -1336,11 +1238,12 @@ export async function confirmUpiPayment(
     customRef ??
     `UPI${new Date().getFullYear()}${order.orderNumber}${Math.floor(100 + Math.random() * 900)}`;
 
-  db.prepare(
+  await db.run(
     `UPDATE orders
      SET payment_status = 'SUCCESS', order_status = ?, paid_at = ?, payment_reference_id = ?
      WHERE id = ?`,
-  ).run(nextStatus, nowText, refId, orderId);
+    [nextStatus, nowText, refId, orderId],
+  );
 
   const updated = await getOrderById(orderId);
   return { ok: true, order: withPassToken(updated!) };
@@ -1352,16 +1255,17 @@ export async function failUpiPayment(
 ): Promise<
   { ok: true; order: Order } | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
+  const db = await getDb();
   let order = await getOrderById(orderId);
   if (!order && fallbackOrder && fallbackOrder.id === orderId) {
     order = await ensureOrderPersisted(fallbackOrder);
   }
   if (!order) return { ok: false, status: 404, message: "Order not found" };
 
-  db.prepare(
+  await db.run(
     "UPDATE orders SET payment_status = 'FAILED', order_status = 'CANCELLED' WHERE id = ?",
-  ).run(orderId);
+    [orderId],
+  );
 
   const updated = await getOrderById(orderId);
   return { ok: true, order: withPassToken(updated!) };
@@ -1375,7 +1279,7 @@ export async function cancelOrderByCustomer(
 ): Promise<
   { ok: true; order: Order } | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
+  const db = await getDb();
   let order = await getOrderById(orderId);
   const recoveredByToken = Boolean(
     !order && fallbackOrder && fallbackOrder.id === orderId,
@@ -1409,9 +1313,10 @@ export async function cancelOrderByCustomer(
   const nextPaymentStatus: PaymentStatus =
     order.paymentStatus === "SUCCESS" ? "REFUNDED" : order.paymentStatus;
 
-  db.prepare(
+  await db.run(
     "UPDATE orders SET order_status = 'CANCELLED', payment_status = ? WHERE id = ?",
-  ).run(nextPaymentStatus, orderId);
+    [nextPaymentStatus, orderId],
+  );
 
   const updated = await getOrderById(orderId);
   return { ok: true, order: withPassToken(updated!) };
@@ -1420,15 +1325,14 @@ export async function cancelOrderByCustomer(
 export async function payUserPenaltiesByUpi(
   userId: string,
 ): Promise<{ settledCount: number; resolvedAt: string }> {
-  const db = getDb();
+  const db = await getDb();
   const nowText = formatLocalDateTime(new Date());
-  const info = db
-    .prepare(
-      `UPDATE penalties
-       SET status = 'PAID', resolved_at = ?, resolved_how = 'UPI'
-       WHERE user_id = ? AND status = 'UNPAID'`,
-    )
-    .run(nowText, userId);
+  const info = await db.run(
+    `UPDATE penalties
+     SET status = 'PAID', resolved_at = ?, resolved_how = 'UPI'
+     WHERE user_id = ? AND status = 'UNPAID'`,
+    [nowText, userId],
+  );
 
   return { settledCount: info.changes, resolvedAt: nowText };
 }
@@ -1441,12 +1345,11 @@ export async function getAdminOrdersAndPenalties(): Promise<{
   orders: Order[];
   penalties: Penalty[];
 }> {
-  const db = getDb();
-  const orders = loadOrdersWithItems(db);
-  const penalties = db
-    .prepare("SELECT * FROM penalties ORDER BY rowid DESC")
-    .all()
-    .map(mapPenaltyRow);
+  const db = await getDb();
+  const orders = (await loadOrdersWithItems(db)).map(withPassToken);
+  const penalties = (
+    await db.all(`SELECT * FROM penalties ORDER BY ${db.seqCol} DESC`)
+  ).map(mapPenaltyRow);
   return { orders, penalties };
 }
 
@@ -1457,7 +1360,7 @@ export async function adminChangeOrderStatus(
   | { ok: true; orders: Order[]; penalties: Penalty[] }
   | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
+  const db = await getDb();
   const order = await getOrderById(orderId);
   if (!order) return { ok: false, status: 404, message: "Order not found" };
 
@@ -1474,28 +1377,31 @@ export async function adminChangeOrderStatus(
       ? "REFUNDED"
       : order.paymentStatus;
 
-  runInTransaction(db, () => {
-    db.prepare(
+  await db.transaction(async (tx) => {
+    await tx.run(
       "UPDATE orders SET order_status = ?, payment_status = ? WHERE id = ?",
-    ).run(next, nextPaymentStatus, orderId);
+      [next, nextPaymentStatus, orderId],
+    );
 
     if (createsPenalty) {
-      const exists = db
-        .prepare("SELECT id FROM penalties WHERE order_id = ?")
-        .get(order.id);
+      const exists = await tx.get(
+        "SELECT id FROM penalties WHERE order_id = ?",
+        [order.id],
+      );
       if (!exists) {
-        db.prepare(
+        await tx.run(
           `INSERT INTO penalties (
             id, user_id, customer_name, order_id, order_number, amount, status, missed_date
           ) VALUES (?, ?, ?, ?, ?, ?, 'UNPAID', ?)`,
-        ).run(
-          `pen-${order.id}`,
-          order.userId ?? null,
-          order.customerName ?? null,
-          order.id,
-          order.orderNumber,
-          getOrderTotal(order),
-          order.pickupDate,
+          [
+            `pen-${order.id}`,
+            order.userId ?? null,
+            order.customerName ?? null,
+            order.id,
+            order.orderNumber,
+            getOrderTotal(order),
+            order.pickupDate,
+          ],
         );
       }
     }
@@ -1511,7 +1417,7 @@ export async function adminMarkOrderCounterPaid(
   | { ok: true; orders: Order[]; penalties: Penalty[] }
   | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
+  const db = await getDb();
   const order = await getOrderById(orderId);
   if (!order) return { ok: false, status: 404, message: "Order not found" };
   if (order.paymentMethod !== "COUNTER") {
@@ -1528,10 +1434,24 @@ export async function adminMarkOrderCounterPaid(
     return { ok: false, status: 409, message: "This order is closed" };
   }
 
-  db.prepare(
+  await db.run(
     "UPDATE orders SET payment_status = 'SUCCESS', paid_at = ? WHERE id = ?",
-  ).run(formatLocalDateTime(new Date()), orderId);
+    [formatLocalDateTime(new Date()), orderId],
+  );
 
+  const updated = await getAdminOrdersAndPenalties();
+  return { ok: true, ...updated };
+}
+
+export async function adminVerifyUpiPayment(
+  orderId: string,
+  transactionRef?: string,
+): Promise<
+  | { ok: true; orders: Order[]; penalties: Penalty[] }
+  | { ok: false; status: number; message: string }
+> {
+  const result = await confirmUpiPayment(orderId, null, transactionRef);
+  if (!result.ok) return result;
   const updated = await getAdminOrdersAndPenalties();
   return { ok: true, ...updated };
 }
@@ -1543,10 +1463,8 @@ export async function adminResolvePenalty(
   | { ok: true; penalties: Penalty[] }
   | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
-  const row = db
-    .prepare("SELECT * FROM penalties WHERE id = ?")
-    .get(penaltyId);
+  const db = await getDb();
+  const row = await db.get("SELECT * FROM penalties WHERE id = ?", [penaltyId]);
   if (!row) {
     return { ok: false, status: 404, message: "Penalty not found" };
   }
@@ -1562,14 +1480,14 @@ export async function adminResolvePenalty(
   const resolvedHow: PenaltyResolution =
     action === "mark_paid" ? "COUNTER" : "WAIVED";
 
-  db.prepare(
+  await db.run(
     "UPDATE penalties SET status = ?, resolved_at = ?, resolved_how = ? WHERE id = ?",
-  ).run(nextStatus, formatLocalDateTime(new Date()), resolvedHow, penaltyId);
+    [nextStatus, formatLocalDateTime(new Date()), resolvedHow, penaltyId],
+  );
 
-  const penalties = db
-    .prepare("SELECT * FROM penalties ORDER BY rowid DESC")
-    .all()
-    .map(mapPenaltyRow);
+  const penalties = (
+    await db.all(`SELECT * FROM penalties ORDER BY ${db.seqCol} DESC`)
+  ).map(mapPenaltyRow);
   return { ok: true, penalties };
 }
 
@@ -1577,15 +1495,13 @@ export async function getAdminCatalog(): Promise<{
   categories: Category[];
   foods: CatalogFood[];
 }> {
-  const db = getDb();
-  const categories = db
-    .prepare("SELECT * FROM categories ORDER BY rowid ASC")
-    .all()
-    .map(mapCategoryRow);
-  const foods = db
-    .prepare("SELECT * FROM foods ORDER BY rowid DESC")
-    .all()
-    .map(mapCatalogFoodRow);
+  const db = await getDb();
+  const categories = (
+    await db.all(`SELECT * FROM categories ORDER BY ${db.seqCol} ASC`)
+  ).map(mapCategoryRow);
+  const foods = (
+    await db.all(`SELECT * FROM foods ORDER BY ${db.seqCol} DESC`)
+  ).map(mapCatalogFoodRow);
   return { categories, foods };
 }
 
@@ -1595,14 +1511,15 @@ export async function adminAddCategory(
   | { ok: true; categories: Category[]; foods: CatalogFood[] }
   | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
+  const db = await getDb();
   const problem = checkCategoryName(name);
   if (problem) return { ok: false, status: 422, message: problem };
 
   const trimmed = name.trim();
-  const duplicate = db
-    .prepare("SELECT id FROM categories WHERE name = ?")
-    .get(trimmed);
+  const duplicate = await db.get(
+    "SELECT id FROM categories WHERE LOWER(name) = LOWER(?)",
+    [trimmed],
+  );
   if (duplicate) {
     return {
       ok: false,
@@ -1611,16 +1528,15 @@ export async function adminAddCategory(
     };
   }
 
-  const existingIds = db
-    .prepare("SELECT id FROM categories")
-    .all()
-    .map((r) => String(r.id));
+  const existingIds = (await db.all<{ id: string }>("SELECT id FROM categories")).map(
+    (r) => String(r.id),
+  );
   const id = nextPrefixedId("cat-", existingIds, 1);
 
-  db.prepare("INSERT INTO categories (id, name, active) VALUES (?, ?, 1)").run(
+  await db.run("INSERT INTO categories (id, name, active) VALUES (?, ?, 1)", [
     id,
     trimmed,
-  );
+  ]);
 
   return { ok: true, ...(await getAdminCatalog()) };
 }
@@ -1632,8 +1548,8 @@ export async function adminRenameCategory(
   | { ok: true; categories: Category[]; foods: CatalogFood[] }
   | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
-  const existing = db.prepare("SELECT id FROM categories WHERE id = ?").get(id);
+  const db = await getDb();
+  const existing = await db.get("SELECT id FROM categories WHERE id = ?", [id]);
   if (!existing) {
     return { ok: false, status: 404, message: "Category not found" };
   }
@@ -1642,9 +1558,10 @@ export async function adminRenameCategory(
   if (problem) return { ok: false, status: 422, message: problem };
 
   const trimmed = name.trim();
-  const duplicate = db
-    .prepare("SELECT id FROM categories WHERE name = ? AND id != ?")
-    .get(trimmed, id);
+  const duplicate = await db.get(
+    "SELECT id FROM categories WHERE LOWER(name) = LOWER(?) AND id != ?",
+    [trimmed, id],
+  );
   if (duplicate) {
     return {
       ok: false,
@@ -1653,7 +1570,7 @@ export async function adminRenameCategory(
     };
   }
 
-  db.prepare("UPDATE categories SET name = ? WHERE id = ?").run(trimmed, id);
+  await db.run("UPDATE categories SET name = ? WHERE id = ?", [trimmed, id]);
   return { ok: true, ...(await getAdminCatalog()) };
 }
 
@@ -1664,20 +1581,18 @@ export async function adminSetCategoryActive(
   | { ok: true; categories: Category[]; foods: CatalogFood[] }
   | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
-  const existing = db.prepare("SELECT id FROM categories WHERE id = ?").get(id);
+  const db = await getDb();
+  const existing = await db.get("SELECT id FROM categories WHERE id = ?", [id]);
   if (!existing) {
     return { ok: false, status: 404, message: "Category not found" };
   }
 
   if (!active) {
-    const activeCount = Number(
-      db
-        .prepare(
-          "SELECT COUNT(*) AS cnt FROM foods WHERE category_id = ? AND active = 1",
-        )
-        .get(id)?.cnt ?? 0,
+    const row = await db.get<{ cnt: number | string }>(
+      "SELECT COUNT(*) AS cnt FROM foods WHERE category_id = ? AND active = 1",
+      [id],
     );
+    const activeCount = Number(row?.cnt ?? 0);
     if (activeCount > 0) {
       return {
         ok: false,
@@ -1687,18 +1602,18 @@ export async function adminSetCategoryActive(
     }
   }
 
-  db.prepare("UPDATE categories SET active = ? WHERE id = ?").run(
+  await db.run("UPDATE categories SET active = ? WHERE id = ?", [
     active ? 1 : 0,
     id,
-  );
+  ]);
   return { ok: true, ...(await getAdminCatalog()) };
 }
 
-function checkFoodBusinessRules(
-  db: SqliteDatabase,
+async function checkFoodBusinessRules(
+  db: DbClient,
   input: FoodInput,
   ignoreId?: string,
-): string | undefined {
+): Promise<string | undefined> {
   const formErrors = validateFoodForm({
     name: input.name,
     description: input.description,
@@ -1710,9 +1625,10 @@ function checkFoodBusinessRules(
   const firstErr = Object.values(formErrors)[0];
   if (firstErr) return firstErr;
 
-  const category = db
-    .prepare("SELECT active FROM categories WHERE id = ?")
-    .get(input.categoryId);
+  const category = await db.get<{ active: number }>(
+    "SELECT active FROM categories WHERE id = ?",
+    [input.categoryId],
+  );
   if (!category) return "Choose a valid category";
   if (Number(category.active) !== 1) {
     return "That category is inactive. Reactivate it first";
@@ -1720,10 +1636,13 @@ function checkFoodBusinessRules(
 
   const trimmedName = input.name.trim();
   const dup = ignoreId
-    ? db
-        .prepare("SELECT id FROM foods WHERE name = ? AND id != ?")
-        .get(trimmedName, ignoreId)
-    : db.prepare("SELECT id FROM foods WHERE name = ?").get(trimmedName);
+    ? await db.get(
+        "SELECT id FROM foods WHERE LOWER(name) = LOWER(?) AND id != ?",
+        [trimmedName, ignoreId],
+      )
+    : await db.get("SELECT id FROM foods WHERE LOWER(name) = LOWER(?)", [
+        trimmedName,
+      ]);
   if (dup) return "A food with this name already exists";
 
   if (
@@ -1742,29 +1661,29 @@ export async function adminAddFood(
   | { ok: true; categories: Category[]; foods: CatalogFood[] }
   | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
-  const problem = checkFoodBusinessRules(db, input);
+  const db = await getDb();
+  const problem = await checkFoodBusinessRules(db, input);
   if (problem) return { ok: false, status: 422, message: problem };
 
-  const existingIds = db
-    .prepare("SELECT id FROM foods")
-    .all()
-    .map((r) => String(r.id));
+  const existingIds = (await db.all<{ id: string }>("SELECT id FROM foods")).map(
+    (r) => String(r.id),
+  );
   const id = nextPrefixedId("food-", existingIds, 3);
 
-  db.prepare(
+  await db.run(
     `INSERT INTO foods (
       id, category_id, name, description, price, emoji, image_preview, available, popular, active
     ) VALUES (?, ?, ?, ?, ?, '🍽️', ?, ?, ?, 1)`,
-  ).run(
-    id,
-    input.categoryId,
-    input.name.trim(),
-    input.description.trim(),
-    input.price,
-    input.imagePreview ?? null,
-    input.available ? 1 : 0,
-    input.popular ? 1 : 0,
+    [
+      id,
+      input.categoryId,
+      input.name.trim(),
+      input.description.trim(),
+      input.price,
+      input.imagePreview ?? null,
+      input.available ? 1 : 0,
+      input.popular ? 1 : 0,
+    ],
   );
 
   return { ok: true, ...(await getAdminCatalog()) };
@@ -1777,8 +1696,11 @@ export async function adminUpdateFood(
   | { ok: true; categories: Category[]; foods: CatalogFood[] }
   | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
-  const food = db.prepare("SELECT active FROM foods WHERE id = ?").get(id);
+  const db = await getDb();
+  const food = await db.get<{ active: number }>(
+    "SELECT active FROM foods WHERE id = ?",
+    [id],
+  );
   if (!food) return { ok: false, status: 404, message: "Food not found" };
   if (Number(food.active) !== 1) {
     return {
@@ -1788,22 +1710,23 @@ export async function adminUpdateFood(
     };
   }
 
-  const problem = checkFoodBusinessRules(db, input, id);
+  const problem = await checkFoodBusinessRules(db, input, id);
   if (problem) return { ok: false, status: 422, message: problem };
 
-  db.prepare(
+  await db.run(
     `UPDATE foods
      SET name = ?, description = ?, price = ?, category_id = ?, popular = ?, available = ?, image_preview = ?
      WHERE id = ?`,
-  ).run(
-    input.name.trim(),
-    input.description.trim(),
-    input.price,
-    input.categoryId,
-    input.popular ? 1 : 0,
-    input.available ? 1 : 0,
-    input.imagePreview ?? null,
-    id,
+    [
+      input.name.trim(),
+      input.description.trim(),
+      input.price,
+      input.categoryId,
+      input.popular ? 1 : 0,
+      input.available ? 1 : 0,
+      input.imagePreview ?? null,
+      id,
+    ],
   );
 
   return { ok: true, ...(await getAdminCatalog()) };
@@ -1816,14 +1739,18 @@ export async function adminSetFoodActive(
   | { ok: true; categories: Category[]; foods: CatalogFood[] }
   | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
-  const food = db.prepare("SELECT category_id FROM foods WHERE id = ?").get(id);
+  const db = await getDb();
+  const food = await db.get<{ category_id: string }>(
+    "SELECT category_id FROM foods WHERE id = ?",
+    [id],
+  );
   if (!food) return { ok: false, status: 404, message: "Food not found" };
 
   if (active) {
-    const category = db
-      .prepare("SELECT name, active FROM categories WHERE id = ?")
-      .get(String(food.category_id));
+    const category = await db.get<{ name: string; active: number }>(
+      "SELECT name, active FROM categories WHERE id = ?",
+      [String(food.category_id)],
+    );
     if (!category || Number(category.active) !== 1) {
       return {
         ok: false,
@@ -1833,10 +1760,10 @@ export async function adminSetFoodActive(
     }
   }
 
-  db.prepare("UPDATE foods SET active = ? WHERE id = ?").run(
+  await db.run("UPDATE foods SET active = ? WHERE id = ?", [
     active ? 1 : 0,
     id,
-  );
+  ]);
   return { ok: true, ...(await getAdminCatalog()) };
 }
 
@@ -1847,16 +1774,19 @@ export async function adminSetFoodAvailable(
   | { ok: true; categories: Category[]; foods: CatalogFood[] }
   | { ok: false; status: number; message: string }
 > {
-  const db = getDb();
-  const food = db.prepare("SELECT active FROM foods WHERE id = ?").get(id);
+  const db = await getDb();
+  const food = await db.get<{ active: number }>(
+    "SELECT active FROM foods WHERE id = ?",
+    [id],
+  );
   if (!food) return { ok: false, status: 404, message: "Food not found" };
   if (Number(food.active) !== 1) {
     return { ok: false, status: 409, message: "Reactivate this food first" };
   }
 
-  db.prepare("UPDATE foods SET available = ? WHERE id = ?").run(
+  await db.run("UPDATE foods SET available = ? WHERE id = ?", [
     available ? 1 : 0,
     id,
-  );
+  ]);
   return { ok: true, ...(await getAdminCatalog()) };
 }

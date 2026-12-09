@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { Receipt } from "lucide-react";
 import { useAdminOrders } from "@/components/AdminOrdersProvider";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/StatusBadge";
 import { formatPrice } from "@/lib/format";
@@ -96,7 +98,7 @@ export default function AdminOrdersView() {
 }
 
 function AdminOrderCard({ order }: { order: Order }) {
-  const { changeStatus, markCounterPaid } = useAdminOrders();
+  const { changeStatus, markCounterPaid, verifyUpiPaid } = useAdminOrders();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -111,6 +113,16 @@ function AdminOrderCard({ order }: { order: Order }) {
     order.paymentStatus === "PENDING" &&
     order.orderStatus !== "CANCELLED" &&
     order.orderStatus !== "NO_SHOW";
+
+  const canVerifyUpi =
+    order.paymentMethod === "UPI" &&
+    (order.paymentStatus === "PROCESSING" || order.paymentStatus === "PENDING") &&
+    order.orderStatus !== "CANCELLED" &&
+    order.orderStatus !== "NO_SHOW";
+
+  const billHref = order.passToken
+    ? `/bill/${order.id}?p=${encodeURIComponent(order.passToken)}`
+    : `/bill/${order.id}`;
 
   async function handleStatus(next: OrderStatus) {
     if (next === "CANCELLED") {
@@ -156,6 +168,17 @@ function AdminOrderCard({ order }: { order: Order }) {
     setError(null);
     try {
       const problem = await markCounterPaid(order.id);
+      if (problem) setError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleVerifyUpi() {
+    setBusy(true);
+    setError(null);
+    try {
+      const problem = await verifyUpiPaid(order.id);
       if (problem) setError(problem);
     } finally {
       setBusy(false);
@@ -235,12 +258,30 @@ function AdminOrderCard({ order }: { order: Order }) {
         <span className="font-semibold text-gray-900">
           {formatPrice(getOrderTotal(order))}
         </span>
+        {order.paymentReferenceId && (
+          <>
+            <span className="mx-2 text-gray-300" aria-hidden="true">
+              |
+            </span>
+            Ref:{" "}
+            <span className="font-mono text-xs text-gray-700">
+              {order.paymentReferenceId}
+            </span>
+          </>
+        )}
       </p>
 
       {canMarkPaid && (
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
           Not paid. Collect {formatPrice(getOrderTotal(order))} at the counter,
           then mark it paid.
+        </p>
+      )}
+
+      {canVerifyUpi && (
+        <p className="mt-3 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
+          UPI transfer awaiting confirmation. Verify receipt for{" "}
+          {formatPrice(getOrderTotal(order))} to mark paid &amp; issue bill.
         </p>
       )}
 
@@ -255,6 +296,25 @@ function AdminOrderCard({ order }: { order: Order }) {
             Mark paid at counter
           </button>
         )}
+
+        {canVerifyUpi && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleVerifyUpi()}
+            className={primaryButton}
+          >
+            Verify UPI payment
+          </button>
+        )}
+
+        <Link
+          href={billHref}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50/70 px-3 py-2 text-sm font-semibold text-orange-700 transition-colors hover:bg-orange-100"
+        >
+          <Receipt size={15} aria-hidden="true" />
+          Bill
+        </Link>
 
         {nextStatuses.map((next) => {
           const isBlocked = getBlockReason(order, next) !== undefined;
