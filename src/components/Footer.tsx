@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { UtensilsCrossed } from "lucide-react";
+import { ShieldCheck, UtensilsCrossed } from "lucide-react";
 
 export default function Footer() {
   const year = new Date().getFullYear();
 
   return (
     <footer className="border-t border-orange-100 bg-white">
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-3">
+      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
         {/* Brand */}
         <div>
           <div className="flex items-center gap-2 text-lg font-bold text-gray-900">
@@ -21,15 +21,15 @@ export default function Footer() {
           </p>
         </div>
 
-        {/* Quick links */}
+        {/* User Portal Links */}
         <div>
           <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-900">
-            Quick links
+            User Ordering
           </h2>
           <ul className="mt-3 space-y-2 text-sm text-gray-600">
             <li>
               <Link href="/menu" className="hover:text-orange-600">
-                Menu
+                Browse Menu
               </Link>
             </li>
             <li>
@@ -39,7 +39,7 @@ export default function Footer() {
             </li>
             <li>
               <Link href="/cart" className="hover:text-orange-600">
-                Cart
+                Cart &amp; Checkout
               </Link>
             </li>
             <li>
@@ -47,15 +47,75 @@ export default function Footer() {
                 Scan / Order QR
               </Link>
             </li>
+            <li>
+              <Link href="/login" className="hover:text-orange-600">
+                Customer Sign In
+              </Link>
+            </li>
           </ul>
         </div>
 
-        {/* Help */}
+        {/* Admin Dashboard Links */}
+        <div>
+          <h2 className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-gray-900">
+            <ShieldCheck size={15} className="text-orange-600" aria-hidden="true" />
+            Admin Dashboard
+          </h2>
+          <ul className="mt-3 space-y-2 text-sm text-gray-600">
+            <li>
+              <Link href="/admin" className="hover:text-orange-600">
+                Open Admin Dashboard
+              </Link>
+            </li>
+            <li>
+              <Link href="/admin/login" className="hover:text-orange-600">
+                Staff / Admin Login
+              </Link>
+            </li>
+            <li>
+              <Link href="/admin/orders" className="hover:text-orange-600">
+                Kitchen Order Queue
+              </Link>
+            </li>
+            <li>
+              <Link href="/admin/food" className="hover:text-orange-600">
+                Manage Menu &amp; Prices
+              </Link>
+            </li>
+            <li>
+              <Link href="/admin/qr" className="hover:text-orange-600">
+                Table &amp; Menu QR Studio
+              </Link>
+            </li>
+          </ul>
+        </div>
+
+        {/* Direct Live Links & Help */}
         <div>
           <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-900">
-            Need help?
+            Portal Links
           </h2>
-          <p className="mt-3 text-sm text-gray-600">
+          <ul className="mt-3 space-y-2 text-xs text-gray-600">
+            <li>
+              <span className="font-semibold text-gray-800">User App:</span>{" "}
+              <a
+                href="https://arsh-foods.vercel.app"
+                className="font-mono text-orange-600 hover:underline"
+              >
+                arsh-foods.vercel.app
+              </a>
+            </li>
+            <li>
+              <span className="font-semibold text-gray-800">Admin Portal:</span>{" "}
+              <a
+                href="https://arsh-foods-admin.vercel.app"
+                className="font-mono text-orange-600 hover:underline"
+              >
+                arsh-foods-admin.vercel.app
+              </a>
+            </li>
+          </ul>
+          <p className="mt-4 text-xs text-gray-500">
             Please speak to the Arsh Foods counter for any order or payment
             questions.
           </p>

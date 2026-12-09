@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -34,6 +34,14 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { user, isReady, logout } = useAuth();
   const { soundEnabled, toggleSound } = useAdminOrders();
+  const [isAdminDomain, setIsAdminDomain] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setIsAdminDomain(window.location.hostname.startsWith("arsh-foods-admin."));
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   const isLoginRoute = pathname === "/admin/login";
 
@@ -84,9 +92,18 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             Signed in as {user.fullName}
           </p>
           <div className="flex gap-4 text-sm lg:mt-2">
-            <Link href="/" className="text-gray-600 hover:text-orange-600">
-              Storefront
-            </Link>
+            {isAdminDomain ? (
+              <a
+                href="https://arsh-foods.vercel.app"
+                className="text-gray-600 hover:text-orange-600"
+              >
+                User Storefront
+              </a>
+            ) : (
+              <Link href="/" className="text-gray-600 hover:text-orange-600">
+                User Storefront
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => void handleLogout()}

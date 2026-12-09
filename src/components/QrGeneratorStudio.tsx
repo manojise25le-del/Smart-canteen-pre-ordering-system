@@ -240,11 +240,11 @@ export default function QrGeneratorStudio({
                 <button
                   type="button"
                   onClick={() =>
-                    setOrigin("https://smart-canteen-pre-ordering.vercel.app")
+                    setOrigin("https://arsh-foods.vercel.app")
                   }
                   className="rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-amber-800"
                 >
-                  Use Live URL (smart-canteen-pre-ordering.vercel.app)
+                  Use Live URL (arsh-foods.vercel.app)
                 </button>
               </div>
             )}

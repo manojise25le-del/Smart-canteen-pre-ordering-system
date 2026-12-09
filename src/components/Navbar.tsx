@@ -83,17 +83,6 @@ export default function Navbar() {
               </li>
             );
           })}
-          {user?.role === "ADMIN" && (
-            <li>
-              <Link
-                href="/admin"
-                className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold text-orange-600 transition-colors hover:bg-orange-50 hover:text-orange-700"
-              >
-                <ShieldCheck size={15} aria-hidden="true" />
-                Admin Portal
-              </Link>
-            </li>
-          )}
         </ul>
 
         <div className="flex items-center gap-2">
@@ -108,6 +97,14 @@ export default function Navbar() {
                 {cartCount}
               </span>
             )}
+          </Link>
+
+          <Link
+            href={user?.role === "ADMIN" ? "/admin" : "/admin/login"}
+            className="hidden items-center gap-1.5 rounded-xl border border-orange-200 px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-orange-50 md:inline-flex"
+          >
+            <ShieldCheck size={15} className="text-orange-600" aria-hidden="true" />
+            Admin Dashboard
           </Link>
 
           {isReady && user ? (
@@ -128,12 +125,6 @@ export default function Navbar() {
             </div>
           ) : (
             <div className="hidden items-center gap-2 md:flex">
-              <Link
-                href="/admin/login"
-                className="rounded-xl border border-orange-200 px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-orange-50"
-              >
-                Staff
-              </Link>
               <Link
                 href={loginHref}
                 className="rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-orange-600"
@@ -169,17 +160,16 @@ export default function Navbar() {
                 </Link>
               </li>
             ))}
-            {user?.role === "ADMIN" && (
-              <li>
-                <Link
-                  href="/admin"
-                  onClick={() => setIsOpen(false)}
-                  className="block rounded-lg px-3 py-2 text-base font-semibold text-orange-600 hover:bg-orange-50"
-                >
-                  Admin Portal
-                </Link>
-              </li>
-            )}
+            <li>
+              <Link
+                href={user?.role === "ADMIN" ? "/admin" : "/admin/login"}
+                onClick={() => setIsOpen(false)}
+                className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-base font-semibold text-orange-600 hover:bg-orange-50"
+              >
+                <ShieldCheck size={16} aria-hidden="true" />
+                Admin Dashboard
+              </Link>
+            </li>
             {user ? (
               <li className="pt-1">
                 <button
@@ -191,26 +181,15 @@ export default function Navbar() {
                 </button>
               </li>
             ) : (
-              <>
-                <li>
-                  <Link
-                    href="/admin/login"
-                    onClick={() => setIsOpen(false)}
-                    className="block rounded-lg px-3 py-2 text-base font-medium text-gray-700 hover:bg-orange-50"
-                  >
-                    Staff / Admin Login
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href={loginHref}
-                    onClick={() => setIsOpen(false)}
-                    className="block rounded-lg bg-orange-500 px-3 py-2 text-center text-base font-semibold text-white hover:bg-orange-600"
-                  >
-                    Login
-                  </Link>
-                </li>
-              </>
+              <li>
+                <Link
+                  href={loginHref}
+                  onClick={() => setIsOpen(false)}
+                  className="block rounded-lg bg-orange-500 px-3 py-2 text-center text-base font-semibold text-white hover:bg-orange-600"
+                >
+                  Login
+                </Link>
+              </li>
             )}
           </ul>
         </div>
