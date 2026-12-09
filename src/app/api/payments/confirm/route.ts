@@ -1,0 +1,30 @@
+import { NextResponse } from "next/server";
+import { jsonError } from "@/lib/api";
+import { confirmUpiPayment, failUpiPayment } from "@/lib/server/store";
+
+export async function POST(request: Request) {
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return jsonError("Request body must be valid JSON", 400);
+  }
+
+  const orderId = typeof body.orderId === "string" ? body.orderId : "";
+  const outcome = body.outcome === "fail" ? "fail" : "success";
+
+  if (!orderId) {
+    return jsonError("Missing orderId", 400);
+  }
+
+  const result =
+    outcome === "fail"
+      ? await failUpiPayment(orderId)
+      : await confirmUpiPayment(orderId);
+
+  if (!result.ok) {
+    return jsonError(result.message, result.status);
+  }
+
+  return NextResponse.json({ order: result.order });
+}
