@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { ShieldCheck, UtensilsCrossed } from "lucide-react";
+import { UtensilsCrossed } from "lucide-react";
 
 export default function Footer() {
   const year = new Date().getFullYear();
 
   return (
     <footer className="border-t border-orange-100 bg-white print:hidden">
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
+      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-3">
         {/* Brand */}
         <div>
           <div className="flex items-center gap-2 text-lg font-bold text-gray-900">
@@ -21,10 +21,10 @@ export default function Footer() {
           </p>
         </div>
 
-        {/* User Portal Links */}
+        {/* Customer Links */}
         <div>
           <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-900">
-            User Ordering
+            Quick Links
           </h2>
           <ul className="mt-3 space-y-2 text-sm text-gray-600">
             <li>
@@ -55,69 +55,19 @@ export default function Footer() {
           </ul>
         </div>
 
-        {/* Admin Dashboard Links */}
-        <div>
-          <h2 className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-gray-900">
-            <ShieldCheck size={15} className="text-orange-600" aria-hidden="true" />
-            Admin Dashboard
-          </h2>
-          <ul className="mt-3 space-y-2 text-sm text-gray-600">
-            <li>
-              <Link href="/admin" className="hover:text-orange-600">
-                Open Admin Dashboard
-              </Link>
-            </li>
-            <li>
-              <Link href="/admin/login" className="hover:text-orange-600">
-                Staff / Admin Login
-              </Link>
-            </li>
-            <li>
-              <Link href="/admin/orders" className="hover:text-orange-600">
-                Kitchen Order Queue
-              </Link>
-            </li>
-            <li>
-              <Link href="/admin/food" className="hover:text-orange-600">
-                Manage Menu &amp; Prices
-              </Link>
-            </li>
-            <li>
-              <Link href="/admin/qr" className="hover:text-orange-600">
-                Table &amp; Menu QR Studio
-              </Link>
-            </li>
-          </ul>
-        </div>
-
-        {/* Direct Live Links & Help */}
+        {/* Ordering Info & Support */}
         <div>
           <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-900">
-            Portal Links
+            Pickup &amp; Support
           </h2>
-          <ul className="mt-3 space-y-2 text-xs text-gray-600">
-            <li>
-              <span className="font-semibold text-gray-800">User App:</span>{" "}
-              <a
-                href="https://arsh-foods.vercel.app"
-                className="font-mono text-orange-600 hover:underline"
-              >
-                arsh-foods.vercel.app
-              </a>
-            </li>
-            <li>
-              <span className="font-semibold text-gray-800">Admin Portal:</span>{" "}
-              <a
-                href="https://arsh-foods-admin.vercel.app"
-                className="font-mono text-orange-600 hover:underline"
-              >
-                arsh-foods-admin.vercel.app
-              </a>
-            </li>
-          </ul>
-          <p className="mt-4 text-xs text-gray-500">
-            Please speak to the Arsh Foods counter for any order or payment
-            questions.
+          <p className="mt-3 text-sm text-gray-600">
+            Open daily from{" "}
+            <span className="font-semibold text-gray-900">8:00 AM</span> to{" "}
+            <span className="font-semibold text-gray-900">10:00 PM</span> IST.
+          </p>
+          <p className="mt-3 text-xs text-gray-500">
+            Please show your Order Pass QR or Bill number at the Arsh Foods
+            counter when collecting your order.
           </p>
         </div>
       </div>

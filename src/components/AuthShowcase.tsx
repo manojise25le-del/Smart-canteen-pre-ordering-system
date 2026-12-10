@@ -179,7 +179,9 @@ export default function AuthShowcase({
           {/* Segmented portal switcher */}
           <nav
             aria-label="Account portal mode"
-            className="grid grid-cols-3 gap-1 rounded-xl border border-gray-200/80 bg-gray-100/80 p-1 text-xs font-semibold sm:text-sm"
+            className={`grid gap-1 rounded-xl border border-gray-200/80 bg-gray-100/80 p-1 text-xs font-semibold sm:text-sm ${
+              mode === "admin" ? "grid-cols-3" : "grid-cols-2"
+            }`}
           >
             <Link
               href={`/login${nextSuffix}`}
@@ -201,16 +203,14 @@ export default function AuthShowcase({
             >
               Create Account
             </Link>
-            <Link
-              href="/admin/login"
-              className={`rounded-lg px-3 py-2 text-center transition-all ${
-                mode === "admin"
-                  ? "bg-white text-orange-600 shadow-xs"
-                  : "text-gray-600 hover:text-gray-900"
-              }`}
-            >
-              Staff Portal
-            </Link>
+            {mode === "admin" && (
+              <Link
+                href="/admin/login"
+                className="rounded-lg bg-white px-3 py-2 text-center text-orange-600 shadow-xs transition-all"
+              >
+                Staff Portal
+              </Link>
+            )}
           </nav>
 
           <div className="mt-7">

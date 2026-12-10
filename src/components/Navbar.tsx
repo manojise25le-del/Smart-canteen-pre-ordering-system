@@ -6,7 +6,6 @@ import { useState } from "react";
 import {
   LogOut,
   Menu,
-  ShieldCheck,
   ShoppingCart,
   User,
   UtensilsCrossed,
@@ -99,14 +98,6 @@ export default function Navbar() {
             )}
           </Link>
 
-          <Link
-            href={user?.role === "ADMIN" ? "/admin" : "/admin/login"}
-            className="hidden items-center gap-1.5 rounded-xl border border-orange-200 px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-orange-50 md:inline-flex"
-          >
-            <ShieldCheck size={15} className="text-orange-600" aria-hidden="true" />
-            Admin Dashboard
-          </Link>
-
           {isReady && user ? (
             <div className="hidden items-center gap-2 md:flex">
               <span className="inline-flex items-center gap-1.5 rounded-xl bg-orange-50 px-3 py-1.5 text-sm font-medium text-gray-800">
@@ -160,16 +151,6 @@ export default function Navbar() {
                 </Link>
               </li>
             ))}
-            <li>
-              <Link
-                href={user?.role === "ADMIN" ? "/admin" : "/admin/login"}
-                onClick={() => setIsOpen(false)}
-                className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-base font-semibold text-orange-600 hover:bg-orange-50"
-              >
-                <ShieldCheck size={16} aria-hidden="true" />
-                Admin Dashboard
-              </Link>
-            </li>
             {user ? (
               <li className="pt-1">
                 <button

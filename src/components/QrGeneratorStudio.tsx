@@ -33,7 +33,6 @@ const QUICK_TABLE_SHEET = ["TBL-01", "TBL-02", "TBL-03", "TBL-04"];
 
 export default function QrGeneratorStudio({
   categories,
-  variant = "public",
 }: {
   categories: string[];
   variant?: "public" | "admin";
@@ -380,14 +379,6 @@ export default function QrGeneratorStudio({
               to checkout automatically.
             </p>
           </div>
-          {variant === "public" && (
-            <Link
-              href="/admin/qr"
-              className="text-xs font-semibold text-orange-600 hover:text-orange-700"
-            >
-              Manage in Staff Portal &rarr;
-            </Link>
-          )}
         </div>
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
